@@ -89,6 +89,8 @@ function RootNavigator() {
           </Stack.Protected>
           <Stack.Screen name="privacy" options={{ title: 'Privacy' }} />
           <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
+          <Stack.Screen name="auth/confirm" options={{ headerShown: false }} />
+          <Stack.Screen name="reset-password" options={{ headerShown: false }} />
         </Stack>
   );
 }

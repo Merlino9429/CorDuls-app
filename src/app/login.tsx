@@ -67,7 +67,10 @@ export default function LoginScreen() {
   const reset = async () => {
     if (!email.trim()) { showAlert('Inserisci la tua email'); return; }
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
-    showAlert(error ? 'Errore' : 'Email inviata', error ? error.message : 'Segui le istruzioni per reimpostare la password.');
+    showAlert(
+      error ? 'Errore' : 'Email inviata',
+      error ? error.message : 'Ti abbiamo inviato un\'email con il link per scegliere una nuova password. Controlla anche lo spam.',
+    );
   };
 
   return (
