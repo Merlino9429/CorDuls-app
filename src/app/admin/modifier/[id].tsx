@@ -134,7 +134,9 @@ export default function EditModifierGroup() {
         </Card>
       ))}
       <Button title="+ Aggiungi opzione" variant="secondary" onPress={() => setOptions((p) => [...p, { name: '', price: '', available: true }])} />
-      <Muted style={{ marginTop: Spacing.sm }}>Prezzo vuoto o 0 = gratis.</Muted>
+      <Muted style={{ marginTop: Spacing.sm }}>
+        {parsePrice(groupPrice) ? `Il cliente paga ${groupPrice} € in tutto per questo gruppo; qui metti un prezzo solo se un'opzione costa qualcosa in più.` : 'Prezzo vuoto o 0 = gratis.'}
+      </Muted>
 
       <Subtitle>Prodotti con queste aggiunte</Subtitle>
       {products.map((p) => {

@@ -95,7 +95,7 @@ export default function ProductScreen() {
                     {on ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text> : null}
                   </View>
                   <Text style={{ flex: 1, fontSize: 16, color: Colors.text }}>{o.name}</Text>
-                  <Text style={{ fontSize: 15, color: o.price_cents ? Colors.text : Colors.textMuted }}>{o.price_cents ? `+ ${formatPrice(o.price_cents)}` : g.price_cents ? '' : 'gratis'}</Text>
+                  <Text style={{ fontSize: 15, color: o.price_cents ? Colors.text : Colors.textMuted }}>{o.price_cents ? `+ ${formatPrice(o.price_cents)}` : g.price_cents ? 'inclusa' : 'gratis'}</Text>
                 </Pressable>
               );
             })}
