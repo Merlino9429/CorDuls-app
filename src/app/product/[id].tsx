@@ -17,6 +17,7 @@ export default function ProductScreen() {
   const [selected, setSelected] = useState<Record<string, string[]>>({}); // group_id -> option ids
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState('');
+  const [combos, setCombos] = useState<{ id: string; name: string; price_cents: number }[]>([]);
   const { add } = useCart();
 
   useEffect(() => {
@@ -31,6 +32,16 @@ export default function ProductScreen() {
           .map((g) => ({ ...g, modifier_options: (g.modifier_options ?? []).filter((o) => o.available).sort((a, b) => a.sort_order - b.sort_order) }))
           .filter((g) => g.modifier_options.length > 0);
         setGroups(list);
+      });
+    // combo a scelta che contengono questo prodotto: le proponiamo al cliente
+    supabase.from('combo_slot_products').select('combo_slots(combos(id, name, price_cents, available))').eq('product_id', id)
+      .then(({ data }) => {
+        const found = new Map<string, { id: string; name: string; price_cents: number }>();
+        for (const r of (data ?? []) as unknown as { combo_slots: { combos: { id: string; name: string; price_cents: number; available: boolean } | null } | null }[]) {
+          const c = r.combo_slots?.combos;
+          if (c?.available) found.set(c.id, c);
+        }
+        setCombos([...found.values()]);
       });
   }, [id]);
 
@@ -72,6 +83,18 @@ export default function ProductScreen() {
       <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary, marginVertical: Spacing.sm }}>{formatPrice(product.price_cents)}</Text>
       {product.description ? <Muted style={{ fontSize: 16, marginBottom: Spacing.md }}>{product.description}</Muted> : null}
       {product.allergens ? <Muted style={{ marginBottom: Spacing.md }}>Allergeni: {product.allergens}</Muted> : null}
+
+      {combos.map((c) => (
+        <Card key={c.id} onPress={() => router.replace(`/combo/${c.id}`)} style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: '800', color: Colors.primary }}>⭐ Fallo in combo</Text>
+              <Text style={{ color: Colors.text }}>{c.name} a {formatPrice(c.price_cents)}</Text>
+            </View>
+            <Text style={{ fontSize: 22, color: Colors.primary }}>›</Text>
+          </Row>
+        </Card>
+      ))}
 
       {groups.map((g) => {
         const rule = g.min_select > 0
