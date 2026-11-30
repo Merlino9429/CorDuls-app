@@ -1,6 +1,7 @@
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
+import { CollabQrCard } from '@/components/CollabQrCard';
 import { Button, Card, Field, Loading, Muted, Row, Screen, Subtitle, ToggleRow } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { showAlert } from '@/lib/alert';
@@ -8,7 +9,7 @@ import { useAuth } from '@/lib/auth';
 import { collabLink, normalizeCollabCode } from '@/lib/collab';
 import { callFunction } from '@/lib/api';
 import { formatDateTime, formatPrice } from '@/lib/format';
-import { currentMonthKey, monthLabel, shareText } from '@/lib/partners';
+import { currentMonthKey, monthLabel } from '@/lib/partners';
 import { loadPartnerStats, type MonthStats } from '@/lib/partnerStats';
 import { supabase } from '@/lib/supabase';
 import type { Partner } from '@/lib/types';
@@ -146,12 +147,8 @@ export default function EditPartner() {
 
       {link ? (
         <>
-          <Subtitle>Link per i clienti del locale</Subtitle>
-          <Card>
-            <Text style={{ color: Colors.text }} selectable>{link}</Text>
-            <Muted>Chi apre questo link ha il codice {partner?.code} già inserito al checkout.</Muted>
-            <Button title="Copia / condividi link" variant="secondary" onPress={() => shareText(link)} style={{ marginTop: Spacing.sm }} />
-          </Card>
+          <Subtitle>QR code da stampare</Subtitle>
+          <CollabQrCard name={partner!.name} code={partner!.code} />
         </>
       ) : null}
 

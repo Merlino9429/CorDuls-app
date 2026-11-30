@@ -1,12 +1,12 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
+import { CollabQrCard } from '@/components/CollabQrCard';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
-import { Button, Card, Empty, Loading, Muted, Row, Screen, Subtitle } from '@/components/ui';
+import { Card, Empty, Loading, Muted, Row, Screen, Subtitle } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { collabLink } from '@/lib/collab';
 import { formatDateTime, formatPrice } from '@/lib/format';
-import { currentMonthKey, monthLabel, shareText } from '@/lib/partners';
+import { currentMonthKey, monthLabel } from '@/lib/partners';
 import { supabase } from '@/lib/supabase';
 import type { OrderStatus } from '@/lib/types';
 
@@ -29,7 +29,6 @@ export default function CollabDashboard() {
   const cur = currentMonthKey();
   const thisMonth = data.months.find((m) => m.month.slice(0, 7) === cur);
   const toCollect = data.months.filter((m) => m.month.slice(0, 7) !== cur && !m.paid_at).reduce((s, m) => s + m.commission_cents, 0);
-  const link = collabLink(data.partner.code);
 
   return (
     <Screen>
@@ -41,8 +40,10 @@ export default function CollabDashboard() {
         <Text style={{ color: '#fff', opacity: 0.9, marginTop: Spacing.sm }}>Guadagni il {Number(data.partner.rate)}% su ogni ordine completato con il tuo codice (esclusa la consegna), liquidato a fine mese.</Text>
         {!data.partner.active ? <Text style={{ color: '#fff', fontWeight: '800', marginTop: Spacing.sm }}>⚠️ Codice al momento sospeso</Text> : null}
       </View>
-      <Button title="Condividi il link per i tuoi clienti" variant="secondary" onPress={() => shareText(link)} style={{ marginTop: Spacing.md }} />
-      <Muted style={{ textAlign: 'center', marginTop: 4 }}>{link}</Muted>
+
+      <Subtitle>Il tuo QR code da stampare</Subtitle>
+      <Muted style={{ marginBottom: Spacing.sm }}>Mettilo su tavoli, bancone o vetrina: i tuoi clienti lo inquadrano e ordinano con il tuo codice.</Muted>
+      <CollabQrCard name={data.partner.name} code={data.partner.code} />
 
       <Subtitle>{monthLabel(cur)} (in corso)</Subtitle>
       <Row style={{ gap: Spacing.md }}>
