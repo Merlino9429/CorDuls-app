@@ -157,6 +157,9 @@ export interface Order {
   reward_title: string | null;
   points_redeemed: number;
   reward_discount_cents: number;
+  partner_id?: string | null;
+  partner_code?: string | null;
+  partner_commission_cents?: number;
   customer_name: string;
   phone: string;
   address: string | null;
@@ -185,4 +188,26 @@ export interface ModifierGroup {
   active: boolean;
   sort_order: number;
   modifier_options?: ModifierOption[];
+}
+
+export interface Partner {
+  id: string;
+  name: string;
+  code: string;
+  commission_rate: number;
+  email: string | null;
+  user_id: string | null;
+  address: string | null;
+  phone: string | null;
+  active: boolean;
+  created_at: string;
+}
+
+export interface PartnerPayout {
+  id: string;
+  partner_id: string;
+  month: string;
+  amount_cents: number;
+  note: string | null;
+  paid_at: string;
 }

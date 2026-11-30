@@ -21,6 +21,7 @@ La stessa app ha un'**area Admin**, visibile solo agli account amministratore, p
 - Combo, cioè menu composti da più prodotti a prezzo speciale.
 - **Aggiunte** ai prodotti (es. Creme, Panna, Snack) con il loro prezzo, scelte nella scheda prodotto; il server ricalcola sempre il prezzo. Si gestiscono da Admin → Aggiunte. I prodotti con aggiunte non entrano nelle combo automatiche.
 - **Combo a scelta** (es. "Dolce + Bevanda calda" a 10 €): il cliente sceglie un prodotto per ogni scelta; per ogni gruppo di aggiunte la combo può includerle gratis (fino a un massimo), lasciarle a pagamento o renderle non disponibili. Si configurano da Admin → Combo → "A scelta".
+- **Programma Collab per i locali**: ogni locale ha un codice univoco (es. `BARCENTRALE`) e un account dedicato. I clienti lo inseriscono al checkout o aprono `corduls.it/?collab=CODICE`; il locale matura una commissione (default 10%) sul totale prodotti degli ordini completati, esclusa la consegna, e la vede nella sua **Area Collab** (ordini, fatturato netto, importo da riscuotere a fine mese). Admin → Locali Collab: crea i locali, collega l'account via email, segna i mesi pagati.
 - **Combo automatiche**: se nel carrello ci sono tutti i prodotti di una combo più conveniente, la combo viene applicata da sola e il carrello mostra il risparmio. Se più combo sono possibili, viene scelta la combinazione che fa risparmiare di più. Il server rifà sempre lo stesso calcolo (`src/lib/combos.ts`, copiato identico in `supabase/functions/_shared/combos.ts`; controlla l'allineamento con `npm run check:shared`).
 - Promozioni: banner, sconti automatici e codici sconto.
 - Carrello, che resta salvato anche se chiudi l'app.
@@ -108,7 +109,7 @@ Sul computer servono Node.js 20 o superiore e la [Supabase CLI](https://supabase
    ```bash
    supabase login
    supabase link --project-ref <ID-PROGETTO>
-   supabase db push                 # crea tabelle, sicurezza e bucket "images" (migrazioni da 0001 a 0008)
+   supabase db push                 # crea tabelle, sicurezza e bucket "images" (migrazioni da 0001 a 0009)
    # facoltativo: dati di esempio
    psql "<connection string>" -f supabase/seed.sql
    ```

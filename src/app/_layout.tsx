@@ -10,6 +10,7 @@ import { CartProvider } from '@/lib/cart';
 import { Loading } from '@/components/ui';
 import { handleNotificationTap, registerForPush } from '@/lib/push';
 import '@/lib/installPrompt';
+import '@/lib/collab';
 import { refreshWebPush, registerServiceWorker } from '@/lib/webPush';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});

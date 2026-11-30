@@ -31,6 +31,8 @@ interface Body {
   notes?: string;
   promo_code?: string;
   reward_id?: string | null;
+  /** codice del locale partner (programma Collab) */
+  partner_code?: string;
   /** 'web' per la web app: dopo il pagamento si torna sul sito invece che nell'app */
   client?: 'web' | 'native';
 }
@@ -61,7 +63,7 @@ Deno.serve(handler(async (req) => {
   const phone = clean(body.phone, 40);
   const address = clean(body.address, 300);
   if (!customerName || !phone) throw new HttpError('Inserisci nome e telefono');
-  if (body.fulfillment === 'delivery' && !address) throw new HttpError('Inserisci l\'indirizzo di consegna');
+  if (!address) throw new HttpError('Inserisci il tuo indirizzo');
 
   let scheduledFor: string | null = null;
   if (body.scheduled_for) {
@@ -280,6 +282,16 @@ Deno.serve(handler(async (req) => {
   }
 
   const total = subtotal - discount - rewardDiscount + deliveryFee;
+
+  // ---- programma Collab: il locale matura una commissione sui prodotti (esclusa la consegna) ----
+  let partner: { id: string; code: string; commission_rate: number } | null = null;
+  const partnerCode = clean(body.partner_code, 20).toUpperCase();
+  if (partnerCode) {
+    const { data: pr } = await admin.from('partners').select('id, code, commission_rate, active').eq('code', partnerCode).maybeSingle();
+    if (!pr || !pr.active) throw new HttpError('Codice collab non valido');
+    partner = { id: pr.id, code: pr.code, commission_rate: Number(pr.commission_rate) };
+  }
+  const partnerCommission = partner ? Math.round(((total - deliveryFee) * partner.commission_rate) / 100) : 0;
   if (body.payment_method === 'sumup' && total < 100) throw new HttpError('Importo minimo per il pagamento con carta: € 1,00');
 
   // ---- salvataggio ----
@@ -300,7 +312,11 @@ Deno.serve(handler(async (req) => {
     reward_discount_cents: rewardDiscount,
     customer_name: customerName,
     phone,
-    address: body.fulfillment === 'delivery' ? address : null,
+    address,
+    partner_id: partner?.id ?? null,
+    partner_code: partner?.code ?? null,
+    partner_rate: partner?.commission_rate ?? null,
+    partner_commission_cents: partnerCommission,
     scheduled_for: scheduledFor,
     notes: clean(body.notes, 500) || null,
   }).select().single();

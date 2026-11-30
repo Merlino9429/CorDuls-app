@@ -29,6 +29,8 @@ export default function AdminLayout() {
       <Stack.Screen name="promotions" options={{ title: 'Promozioni' }} />
       <Stack.Screen name="promotion/[id]" options={{ title: 'Promozione' }} />
       <Stack.Screen name="loyalty" options={{ title: 'Tessera punti' }} />
+      <Stack.Screen name="partners" options={{ title: 'Locali Collab' }} />
+      <Stack.Screen name="partner/[id]" options={{ title: 'Locale Collab' }} />
       <Stack.Screen name="customer/[id]" options={{ title: 'Cliente' }} />
       <Stack.Screen name="scan" options={{ title: 'Scansiona tessera' }} />
       <Stack.Screen name="reward/[id]" options={{ title: 'Premio' }} />

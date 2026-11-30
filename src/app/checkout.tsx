@@ -13,6 +13,7 @@ import { formatPrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { StoreSettings } from '@/lib/types';
 import { useAutoCombos } from '@/lib/useAutoCombos';
+import { getSavedCollabCode, normalizeCollabCode, saveCollabCode } from '@/lib/collab';
 import { useLoyalty } from '@/lib/loyalty';
 import { showAlert } from '@/lib/alert';
 
@@ -44,6 +45,7 @@ export default function CheckoutScreen() {
   const [promoCode, setPromoCode] = useState('');
   const [slot, setSlot] = useState<string | null>(null); // null = prima possibile
   const [rewardId, setRewardId] = useState<string | null>(null);
+  const [collab, setCollab] = useState('');
   const { balance, rewards } = useLoyalty(session?.user.id);
   const [submitting, setSubmitting] = useState(false);
 
@@ -60,6 +62,8 @@ export default function CheckoutScreen() {
     if (!session) router.replace('/login');
   }, [session]);
 
+  useEffect(() => { getSavedCollabCode().then((c) => { if (c) setCollab(c); }); }, []);
+
   if (!settings) return <Loading />;
 
   const deliveryFee = fulfillment === 'delivery'
@@ -72,7 +76,7 @@ export default function CheckoutScreen() {
 
   const submit = async () => {
     if (!name.trim() || !phone.trim()) { showAlert('Attenzione', 'Inserisci nome e telefono.'); return; }
-    if (fulfillment === 'delivery' && !address.trim()) { showAlert('Attenzione', 'Inserisci l\'indirizzo di consegna.'); return; }
+    if (!address.trim()) { showAlert('Attenzione', 'Inserisci il tuo indirizzo (via, numero civico, città).'); return; }
     setSubmitting(true);
     try {
       const res = await callFunction<{ order_id: string; checkout_url?: string }>('create-order', {
@@ -87,7 +91,9 @@ export default function CheckoutScreen() {
         promo_code: promoCode.trim() || undefined,
         reward_id: reward?.id ?? null,
         client: Platform.OS === 'web' ? 'web' : 'native',
+        partner_code: normalizeCollabCode(collab) || undefined,
       });
+      await saveCollabCode(collab);
 
       if (res.checkout_url && Platform.OS === 'web') {
         // web app: si va sulla pagina SumUp, che al termine riporta su /order/<id>
@@ -157,8 +163,15 @@ export default function CheckoutScreen() {
       <Subtitle>I tuoi dati</Subtitle>
       <Field label="Nome" value={name} onChangeText={setName} />
       <Field label="Telefono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-      {fulfillment === 'delivery' ? <Field label="Indirizzo di consegna" value={address} onChangeText={setAddress} placeholder="Via, numero civico, città, citofono" /> : null}
+      <Field
+        label={fulfillment === 'delivery' ? 'Indirizzo di consegna *' : 'Il tuo indirizzo *'}
+        value={address}
+        onChangeText={setAddress}
+        placeholder={fulfillment === 'delivery' ? 'Via, numero civico, città, citofono' : 'Via, numero civico, città'}
+        autoComplete="street-address"
+      />
       <Field label="Note per il negozio" value={notes} onChangeText={setNotes} multiline maxLength={500} />
+      <Field label="Codice collab del locale (se ce l'hai)" value={collab} onChangeText={(t) => setCollab(t.toUpperCase())} autoCapitalize="characters" placeholder="Es. BARCENTRALE" />
       <Field label="Codice promozionale" value={promoCode} onChangeText={(t) => setPromoCode(t.toUpperCase())} autoCapitalize="characters" />
 
       {settings.loyalty_enabled && rewards.length > 0 ? (

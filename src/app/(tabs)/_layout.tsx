@@ -16,7 +16,7 @@ function icon(name: IconName) {
 
 export default function TabsLayout() {
   const { count } = useCart();
-  const { isAdmin } = useAuth();
+  const { isAdmin, partner } = useAuth();
   const badgeInset = useHostBadgeInset();
   return (
     <View style={{ flex: 1, paddingBottom: badgeInset, backgroundColor: Colors.card }}>
@@ -39,6 +39,7 @@ export default function TabsLayout() {
       />
       <Tabs.Screen name="orders" options={{ title: 'Ordini', tabBarIcon: icon('receipt-outline') }} />
       <Tabs.Screen name="profile" options={{ title: 'Profilo', tabBarIcon: icon('person-circle-outline') }} />
+      <Tabs.Screen name="collab" options={{ title: 'Collab', headerTitle: 'Area Collab', href: partner ? undefined : null, tabBarIcon: icon('storefront-outline') }} />
       <Tabs.Screen name="admin" options={{ title: 'Admin', href: isAdmin ? undefined : null, tabBarIcon: icon('settings-outline') }} />
     </Tabs>
     </View>

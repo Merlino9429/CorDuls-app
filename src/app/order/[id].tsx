@@ -122,6 +122,7 @@ export default function OrderScreen() {
         <Muted>👤 {order.customer_name} · {order.phone}</Muted>
         <Muted>{order.payment_method === 'sumup' ? '💳 Carta' : '💶 Contanti'} · {order.paid ? 'Pagato' : 'Da pagare'}</Muted>
         {order.notes ? <Muted>📝 {order.notes}</Muted> : null}
+        {order.partner_code ? <Muted>🤝 Collab: {order.partner_code}</Muted> : null}
       </Card>
 
       <Card>

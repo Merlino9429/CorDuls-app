@@ -1,0 +1,155 @@
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Text, View } from 'react-native';
+import { Button, Card, Field, Loading, Muted, Row, Screen, Subtitle, ToggleRow } from '@/components/ui';
+import { Colors, Spacing } from '@/constants/theme';
+import { showAlert } from '@/lib/alert';
+import { useAuth } from '@/lib/auth';
+import { collabLink, normalizeCollabCode } from '@/lib/collab';
+import { formatPrice } from '@/lib/format';
+import { currentMonthKey, monthLabel, shareText } from '@/lib/partners';
+import { loadPartnerStats, type MonthStats } from '@/lib/partnerStats';
+import { supabase } from '@/lib/supabase';
+import type { Partner } from '@/lib/types';
+
+export default function EditPartner() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const isNew = id === 'new';
+  const navigation = useNavigation();
+  const { session } = useAuth();
+  const [loaded, setLoaded] = useState(isNew);
+  const [partner, setPartner] = useState<Partner | null>(null);
+  const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [rate, setRate] = useState('10');
+  const [email, setEmail] = useState('');
+  const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [active, setActive] = useState(true);
+  const [months, setMonths] = useState<MonthStats[]>([]);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('partners').select('*').eq('id', id).single();
+    const p = data as Partner;
+    if (p) {
+      setPartner(p); setName(p.name); setCode(p.code); setRate(String(Number(p.commission_rate)));
+      setEmail(p.email ?? ''); setAddress(p.address ?? ''); setPhone(p.phone ?? ''); setActive(p.active);
+      const { byPartner } = await loadPartnerStats([p.id]);
+      setMonths(byPartner(p.id));
+    }
+    setLoaded(true);
+  }, [id]);
+
+  useEffect(() => {
+    navigation.setOptions({ title: isNew ? 'Nuovo locale' : 'Locale Collab' });
+  }, [isNew, navigation]);
+  useFocusEffect(useCallback(() => { if (!isNew) load(); }, [isNew, load]));
+
+  if (!loaded) return <Loading />;
+
+  const save = async () => {
+    const c = normalizeCollabCode(code);
+    const r = Number(rate.replace(',', '.'));
+    if (!name.trim()) { showAlert('Attenzione', 'Inserisci il nome del locale.'); return; }
+    if (!/^[A-Z0-9-]{3,20}$/.test(c)) { showAlert('Codice non valido', 'Da 3 a 20 caratteri: lettere, numeri e trattino (es. BARCENTRALE).'); return; }
+    if (!(r >= 0 && r <= 100)) { showAlert('Attenzione', 'Commissione tra 0 e 100%.'); return; }
+    setSaving(true);
+    try {
+      // collega l'account se esiste già un cliente registrato con quell'email
+      const mail = email.trim().toLowerCase();
+      let userId: string | null = partner?.user_id ?? null;
+      if (mail && mail !== (partner?.email ?? '').toLowerCase()) {
+        const { data: prof } = await supabase.from('profiles').select('id').ilike('email', mail).maybeSingle();
+        userId = prof?.id ?? null;
+      }
+      if (!mail) userId = null;
+      const row = { name: name.trim(), code: c, commission_rate: r, email: mail || null, user_id: userId, address: address.trim() || null, phone: phone.trim() || null, active };
+      const { error } = isNew
+        ? await supabase.from('partners').insert(row)
+        : await supabase.from('partners').update(row).eq('id', id);
+      if (error) throw new Error(error.message.includes('duplicate') || error.code === '23505' ? 'Questo codice o questo account è già usato da un altro locale.' : error.message);
+      router.back();
+    } catch (e) {
+      showAlert('Errore', (e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const markPaid = (m: MonthStats) => showAlert(`Segnare ${monthLabel(m.month)} come pagato?`, `${formatPrice(m.commission_cents)} a ${name}.`, [
+    { text: 'Annulla', style: 'cancel' },
+    {
+      text: 'Segna pagato', onPress: async () => {
+        const { error } = await supabase.from('partner_payouts').insert({ partner_id: id, month: `${m.month}-01`, amount_cents: m.commission_cents, created_by: session?.user.id });
+        if (error) showAlert('Errore', error.message); else load();
+      },
+    },
+  ]);
+
+  const undoPaid = (m: MonthStats) => showAlert('Annullare il pagamento registrato?', monthLabel(m.month), [
+    { text: 'No', style: 'cancel' },
+    { text: 'Annulla pagamento', style: 'destructive', onPress: async () => { await supabase.from('partner_payouts').delete().eq('id', m.payout!.id); load(); } },
+  ]);
+
+  const remove = () => showAlert('Eliminare il locale?', 'Gli ordini già fatti restano, ma senza collegamento al locale. Per fermarlo temporaneamente usa "Attivo".', [
+    { text: 'Annulla', style: 'cancel' },
+    { text: 'Elimina', style: 'destructive', onPress: async () => { await supabase.from('partners').delete().eq('id', id); router.back(); } },
+  ]);
+
+  const cur = currentMonthKey();
+  const link = partner ? collabLink(partner.code) : null;
+
+  return (
+    <Screen>
+      <Field label="Nome del locale *" value={name} onChangeText={setName} placeholder="Es. Bar Centrale" />
+      <Field label="Codice collab *" value={code} onChangeText={(t) => setCode(t.toUpperCase())} autoCapitalize="characters" placeholder="Es. BARCENTRALE" />
+      <Field label="Commissione (%)" value={rate} onChangeText={setRate} keyboardType="decimal-pad" />
+      <Field label="Email dell'account del locale" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Es. bar@esempio.it" />
+      <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>
+        {partner?.user_id ? '✅ Account collegato: con questa email il locale vede la sua Area Collab.' : 'Il locale si registra su corduls.it con questa email: l\'account si collega da solo e vede la sua Area Collab.'}
+      </Muted>
+      <Field label="Indirizzo" value={address} onChangeText={setAddress} />
+      <Field label="Telefono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+      <ToggleRow label="Attivo" hint="Se spento, il codice non è accettato negli ordini" value={active} onChange={setActive} />
+      <Button title="Salva" onPress={save} loading={saving} style={{ marginTop: Spacing.md }} />
+
+      {link ? (
+        <>
+          <Subtitle>Link per i clienti del locale</Subtitle>
+          <Card>
+            <Text style={{ color: Colors.text }} selectable>{link}</Text>
+            <Muted>Chi apre questo link ha il codice {partner?.code} già inserito al checkout.</Muted>
+            <Button title="Copia / condividi link" variant="secondary" onPress={() => shareText(link)} style={{ marginTop: Spacing.sm }} />
+          </Card>
+        </>
+      ) : null}
+
+      {!isNew ? (
+        <>
+          <Subtitle>Ordini e commissioni</Subtitle>
+          {months.length === 0 ? <Muted>Ancora nessun ordine con questo codice.</Muted> : months.map((m) => (
+            <Card key={m.month}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <View>
+                  <Text style={{ fontWeight: '800', color: Colors.text }}>{monthLabel(m.month)}{m.month === cur ? ' (in corso)' : ''}</Text>
+                  <Muted>{m.completed} completati{m.open ? ` · ${m.open} in corso` : ''} · netto {formatPrice(m.net_cents)}</Muted>
+                </View>
+                <Text style={{ fontWeight: '900', fontSize: 16, color: Colors.primary }}>{formatPrice(m.commission_cents)}</Text>
+              </Row>
+              {m.payout ? (
+                <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
+                  <Muted style={{ color: Colors.success }}>Pagato {formatPrice(m.payout.amount_cents)} il {new Date(m.payout.paid_at).toLocaleDateString('it-IT')}</Muted>
+                  <Text style={{ color: Colors.danger, fontWeight: '600' }} onPress={() => undoPaid(m)}>Annulla</Text>
+                </Row>
+              ) : m.month !== cur && m.commission_cents > 0 ? (
+                <Button title="Segna come pagato" variant="secondary" onPress={() => markPaid(m)} style={{ marginTop: Spacing.sm }} />
+              ) : null}
+            </Card>
+          ))}
+          <Button title="Elimina locale" variant="ghost" onPress={remove} style={{ marginTop: Spacing.lg }} />
+        </>
+      ) : null}
+    </Screen>
+  );
+}
