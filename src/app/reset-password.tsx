@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,9 +10,11 @@ import { useAuth } from '@/lib/auth';
 import { supabase } from '@/lib/supabase';
 
 // Si apre dal link "Reimposta password" dell'email (dopo /auth/confirm).
+// Con ?welcome=1 è il primo accesso di un locale Collab invitato: sceglie la password e va alla sua Area Collab.
 export default function ResetPassword() {
   const insets = useSafeAreaInsets();
-  const { session } = useAuth();
+  const { session, refreshProfile } = useAuth();
+  const welcome = useLocalSearchParams<{ welcome?: string }>().welcome === '1';
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
   const [saving, setSaving] = useState(false);
@@ -40,6 +42,11 @@ export default function ResetPassword() {
       showAlert('Password non cambiata', error.message.includes('different') ? 'Scegli una password diversa da quella precedente.' : error.message);
       return;
     }
+    if (welcome) {
+      await refreshProfile();
+      showAlert('Account attivato! 🎉', 'Da ora accedi con la tua email e questa password. Nella sezione Collab trovi ordini e commissioni del tuo locale.', [{ text: 'Apri la mia Area Collab', onPress: () => router.replace('/collab') }]);
+      return;
+    }
     showAlert('Password aggiornata', 'Da ora puoi accedere con la nuova password.', [{ text: 'Vai al menu', onPress: () => router.replace('/') }]);
   };
 
@@ -47,12 +54,12 @@ export default function ResetPassword() {
     <Screen style={{ paddingTop: insets.top + Spacing.xl }}>
       <View style={{ alignItems: 'center', marginBottom: Spacing.lg }}>
         <Logo size={120} />
-        <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.text, marginTop: Spacing.md }}>Scegli una nuova password</Text>
-        <Muted style={{ textAlign: 'center', marginTop: 4 }}>{session.user.email}</Muted>
+        <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.text, marginTop: Spacing.md }}>{welcome ? 'Benvenuti in Cor Duls Collab!' : 'Scegli una nuova password'}</Text>
+        <Muted style={{ textAlign: 'center', marginTop: 4 }}>{welcome ? `Create la password del vostro account ${session.user.email} per attivare l'Area Collab.` : session.user.email}</Muted>
       </View>
-      <Field label="Nuova password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
-      <Field label="Ripeti la nuova password" value={repeat} onChangeText={setRepeat} secureTextEntry autoComplete="new-password" onSubmitEditing={save} />
-      <Button title="Salva la nuova password" onPress={save} loading={saving} />
+      <Field label={welcome ? 'Password' : 'Nuova password'} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+      <Field label={welcome ? 'Ripeti la password' : 'Ripeti la nuova password'} value={repeat} onChangeText={setRepeat} secureTextEntry autoComplete="new-password" onSubmitEditing={save} />
+      <Button title={welcome ? 'Crea la password e attiva' : 'Salva la nuova password'} onPress={save} loading={saving} />
     </Screen>
   );
 }

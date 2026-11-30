@@ -22,7 +22,7 @@ export default function ConfirmEmailLink() {
       if (!token_hash || !t) { setError('Il link non è completo.'); return; }
       const { error: err } = await supabase.auth.verifyOtp({ token_hash: String(token_hash), type: t });
       if (err) { setError('Il link è scaduto o è già stato usato.'); return; }
-      router.replace(t === 'recovery' ? '/reset-password' : '/');
+      router.replace(t === 'recovery' ? '/reset-password' : t === 'invite' ? '/reset-password?welcome=1' : '/');
     })();
   }, [token_hash, type]);
 

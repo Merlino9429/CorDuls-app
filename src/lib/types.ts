@@ -200,6 +200,7 @@ export interface Partner {
   address: string | null;
   phone: string | null;
   active: boolean;
+  welcome_sent_at: string | null;
   created_at: string;
 }
 

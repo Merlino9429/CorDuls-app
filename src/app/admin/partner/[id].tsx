@@ -6,7 +6,8 @@ import { Colors, Spacing } from '@/constants/theme';
 import { showAlert } from '@/lib/alert';
 import { useAuth } from '@/lib/auth';
 import { collabLink, normalizeCollabCode } from '@/lib/collab';
-import { formatPrice } from '@/lib/format';
+import { callFunction } from '@/lib/api';
+import { formatDateTime, formatPrice } from '@/lib/format';
 import { currentMonthKey, monthLabel, shareText } from '@/lib/partners';
 import { loadPartnerStats, type MonthStats } from '@/lib/partnerStats';
 import { supabase } from '@/lib/supabase';
@@ -28,6 +29,7 @@ export default function EditPartner() {
   const [active, setActive] = useState(true);
   const [months, setMonths] = useState<MonthStats[]>([]);
   const [saving, setSaving] = useState(false);
+  const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('partners').select('*').eq('id', id).single();
@@ -65,10 +67,21 @@ export default function EditPartner() {
       }
       if (!mail) userId = null;
       const row = { name: name.trim(), code: c, commission_rate: r, email: mail || null, user_id: userId, address: address.trim() || null, phone: phone.trim() || null, active };
-      const { error } = isNew
-        ? await supabase.from('partners').insert(row)
-        : await supabase.from('partners').update(row).eq('id', id);
+      const { data: savedRow, error } = isNew
+        ? await supabase.from('partners').insert(row).select('id').single()
+        : await supabase.from('partners').update(row).eq('id', id).select('id').single();
       if (error) throw new Error(error.message.includes('duplicate') || error.code === '23505' ? 'Questo codice o questo account è già usato da un altro locale.' : error.message);
+      // nuovo locale o email cambiata: parte l'email di benvenuto con la creazione della password
+      if (mail && (isNew || mail !== (partner?.email ?? '').toLowerCase())) {
+        try {
+          const r = await callFunction<{ new_account: boolean }>('invite-partner', { partner_id: savedRow.id });
+          showAlert('Locale salvato', r.new_account
+            ? `Abbiamo inviato a ${mail} l'email di benvenuto: il locale crea la sua password e trova subito l'Area Collab.`
+            : `${mail} era già registrata: account collegato e email di benvenuto inviata.`);
+        } catch (e) {
+          showAlert('Locale salvato, email non inviata', `${(e as Error).message}\nPuoi riprovare con "Invia di nuovo l'email di benvenuto".`);
+        }
+      }
       router.back();
     } catch (e) {
       showAlert('Errore', (e as Error).message);
@@ -97,6 +110,19 @@ export default function EditPartner() {
     { text: 'Elimina', style: 'destructive', onPress: async () => { await supabase.from('partners').delete().eq('id', id); router.back(); } },
   ]);
 
+  const resend = async () => {
+    setSending(true);
+    try {
+      const r = await callFunction<{ new_account: boolean }>('invite-partner', { partner_id: id });
+      showAlert('Email inviata', r.new_account ? `Nuovo link per creare la password inviato a ${partner?.email}.` : `Email inviata a ${partner?.email}: l'account è già attivo.`);
+      load();
+    } catch (e) {
+      showAlert('Email non inviata', (e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
   const cur = currentMonthKey();
   const link = partner ? collabLink(partner.code) : null;
 
@@ -107,8 +133,12 @@ export default function EditPartner() {
       <Field label="Commissione (%)" value={rate} onChangeText={setRate} keyboardType="decimal-pad" />
       <Field label="Email dell'account del locale" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" placeholder="Es. bar@esempio.it" />
       <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>
-        {partner?.user_id ? '✅ Account collegato: con questa email il locale vede la sua Area Collab.' : 'Il locale si registra su corduls.it con questa email: l\'account si collega da solo e vede la sua Area Collab.'}
+        {partner?.user_id ? '✅ Account collegato: con questa email il locale vede la sua Area Collab.' : 'Al salvataggio inviamo a questa email il benvenuto con il link per creare la password e attivare l\'Area Collab.'}
+        {partner?.welcome_sent_at ? `\nEmail di benvenuto inviata il ${formatDateTime(partner.welcome_sent_at)}.` : ''}
       </Muted>
+      {partner?.email ? (
+        <Button title="Invia di nuovo l'email di benvenuto" variant="secondary" onPress={resend} loading={sending} style={{ marginBottom: Spacing.md }} />
+      ) : null}
       <Field label="Indirizzo" value={address} onChangeText={setAddress} />
       <Field label="Telefono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
       <ToggleRow label="Attivo" hint="Se spento, il codice non è accettato negli ordini" value={active} onChange={setActive} />
