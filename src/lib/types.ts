@@ -168,6 +168,8 @@ export interface ModifierGroup {
   name: string;
   min_select: number;
   max_select: number | null;
+  /** prezzo fisso del gruppo, pagato una volta se si sceglie almeno un'opzione */
+  price_cents: number;
   active: boolean;
   sort_order: number;
   modifier_options?: ModifierOption[];

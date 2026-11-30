@@ -33,7 +33,7 @@ export default function AdminModifiers() {
       renderItem={({ item: g }) => (
         <Card onPress={() => router.push(`/admin/modifier/${g.id}`)}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>{g.name}</Text>
+            <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>{g.name}{g.price_cents ? ` · ${formatPrice(g.price_cents)}` : ''}{g.max_select ? ` · max ${g.max_select}` : ''}</Text>
             {!g.active ? <Badge label="Nascosto" color={Colors.textMuted} /> : <Muted>{g.product_modifier_groups?.length ?? 0} prodotti</Muted>}
           </Row>
           <Muted numberOfLines={2} style={{ marginTop: 4 }}>

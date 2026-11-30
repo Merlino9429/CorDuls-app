@@ -91,10 +91,10 @@ Deno.serve(handler(async (req) => {
   // ---- aggiunte: gruppi collegati ai prodotti nel carrello, con prezzi e regole dal DB ----
   const { data: links } = productIds.length
     ? await admin.from('product_modifier_groups')
-      .select('product_id, modifier_groups(id, name, min_select, max_select, active, modifier_options(id, name, price_cents, available))')
+      .select('product_id, modifier_groups(id, name, min_select, max_select, price_cents, active, modifier_options(id, name, price_cents, available))')
       .in('product_id', productIds)
     : { data: [] };
-  type Group = { id: string; name: string; min_select: number; max_select: number | null; active: boolean;
+  type Group = { id: string; name: string; min_select: number; max_select: number | null; price_cents: number; active: boolean;
     modifier_options: { id: string; name: string; price_cents: number; available: boolean }[] };
   const groupsByProduct = new Map<string, Group[]>();
   for (const link of (links ?? []) as unknown as { product_id: string; modifier_groups: Group | null }[]) {
@@ -113,11 +113,13 @@ Deno.serve(handler(async (req) => {
     const picked: OptionSnapshot[] = [];
     for (const g of groups) {
       const sel = g.modifier_options.filter((o) => chosen.has(o.id));
-      for (const o of sel) {
+      for (const [i, o] of sel.entries()) {
         if (!o.available) throw new HttpError(`L'aggiunta "${o.name}" non è più disponibile. Aggiorna il carrello.`);
         chosen.delete(o.id);
-        picked.push({ group: g.name, name: o.name, price_cents: o.price_cents });
-        extra += o.price_cents;
+        // il prezzo fisso del gruppo si paga una volta: lo attribuiamo alla prima opzione scelta
+        const fee = i === 0 ? (g.price_cents ?? 0) : 0;
+        picked.push({ group: g.name, name: o.name, price_cents: o.price_cents + fee });
+        extra += o.price_cents + fee;
       }
       if (sel.length < g.min_select) throw new HttpError(`Per "${item.name}" scegli almeno ${g.min_select} in "${g.name}"`);
       if (g.max_select != null && sel.length > g.max_select) throw new HttpError(`Per "${item.name}" puoi scegliere al massimo ${g.max_select} in "${g.name}"`);

@@ -36,7 +36,8 @@ export default function ProductScreen() {
 
   const chosen: CartOption[] = useMemo(() => groups.flatMap((g) =>
     (g.modifier_options ?? []).filter((o) => selected[g.id]?.includes(o.id))
-      .map((o) => ({ id: o.id, group: g.name, name: o.name, price_cents: o.price_cents }))), [groups, selected]);
+      // il prezzo fisso del gruppo si conta una volta, sulla prima opzione scelta
+      .map((o, i) => ({ id: o.id, group: g.name, name: o.name, price_cents: o.price_cents + (i === 0 ? g.price_cents ?? 0 : 0) }))), [groups, selected]);
 
   if (!product) return <Loading />;
 
@@ -79,7 +80,10 @@ export default function ProductScreen() {
         return (
           <Card key={g.id}>
             <Row style={{ justifyContent: 'space-between', marginBottom: Spacing.xs }}>
-              <Text style={{ fontSize: 17, fontWeight: '800', color: Colors.text }}>{g.name}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 17, fontWeight: '800', color: Colors.text }}>{g.name}</Text>
+                {g.price_cents ? <Text style={{ fontSize: 14, fontWeight: '700', color: Colors.primary }}>+ {formatPrice(g.price_cents)}{g.max_select !== 1 ? ' in tutto' : ''}</Text> : null}
+              </View>
               <Muted>{rule}</Muted>
             </Row>
             {(g.modifier_options ?? []).map((o) => {
@@ -91,7 +95,7 @@ export default function ProductScreen() {
                     {on ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text> : null}
                   </View>
                   <Text style={{ flex: 1, fontSize: 16, color: Colors.text }}>{o.name}</Text>
-                  <Text style={{ fontSize: 15, color: o.price_cents ? Colors.text : Colors.textMuted }}>{o.price_cents ? `+ ${formatPrice(o.price_cents)}` : 'gratis'}</Text>
+                  <Text style={{ fontSize: 15, color: o.price_cents ? Colors.text : Colors.textMuted }}>{o.price_cents ? `+ ${formatPrice(o.price_cents)}` : g.price_cents ? '' : 'gratis'}</Text>
                 </Pressable>
               );
             })}

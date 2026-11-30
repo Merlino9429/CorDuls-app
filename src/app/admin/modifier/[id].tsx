@@ -19,6 +19,8 @@ export default function EditModifierGroup() {
   const [name, setName] = useState('');
   const [rule, setRule] = useState<Rule>('free');
   const [active, setActive] = useState(true);
+  const [groupPrice, setGroupPrice] = useState('');
+  const [maxCustom, setMaxCustom] = useState('');
   const [options, setOptions] = useState<DraftOption[]>([{ name: '', price: '', available: true }]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -36,7 +38,9 @@ export default function EditModifierGroup() {
       if (g) {
         setName(g.name);
         setActive(g.active);
+        setGroupPrice(g.price_cents ? centsToInput(g.price_cents) : '');
         setRule(g.min_select >= 1 ? 'req1' : g.max_select === 1 ? 'max1' : 'free');
+        setMaxCustom(g.max_select && g.max_select > 1 ? String(g.max_select) : '');
         const opts = [...(g.modifier_options ?? [])].sort((a, b) => a.sort_order - b.sort_order);
         setOptions(opts.length ? opts.map((o: ModifierOption) => ({ id: o.id, name: o.name, price: centsToInput(o.price_cents), available: o.available })) : [{ name: '', price: '', available: true }]);
         setLinked(g.product_modifier_groups.map((l) => l.product_id));
@@ -62,7 +66,9 @@ export default function EditModifierGroup() {
     }
     setSaving(true);
     try {
-      const row = { name: name.trim(), active, min_select: rule === 'req1' ? 1 : 0, max_select: rule === 'free' ? null : 1 };
+      if (groupPrice.trim() && parsePrice(groupPrice) == null) { showAlert('Attenzione', 'Prezzo del gruppo non valido.'); setSaving(false); return; }
+      const maxSel = rule === 'free' ? (parseInt(maxCustom, 10) || null) : 1;
+      const row = { name: name.trim(), active, min_select: rule === 'req1' ? 1 : 0, max_select: maxSel, price_cents: parsePrice(groupPrice) ?? 0 };
       let groupId = id;
       if (isNew) {
         const { data, error } = await supabase.from('modifier_groups').insert(row).select('id').single();
@@ -106,6 +112,11 @@ export default function EditModifierGroup() {
       <Segmented value={rule} onChange={setRule} options={[
         { value: 'free', label: 'Più scelte' }, { value: 'max1', label: 'Massimo 1' }, { value: 'req1', label: 'Obbligatoria 1' },
       ]} />
+      {rule === 'free' ? (
+        <Field label="Quante opzioni al massimo" value={maxCustom} onChangeText={setMaxCustom} keyboardType="number-pad" placeholder="Senza limite" />
+      ) : null}
+      <Field label="Prezzo fisso del gruppo (€)" value={groupPrice} onChangeText={setGroupPrice} keyboardType="decimal-pad" placeholder="Nessuno" />
+      <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Si paga una volta sola se il cliente sceglie almeno un&apos;opzione (es. Creme: 1,50 € per 1 o 2 creme). Lascia vuoto se ogni opzione ha il suo prezzo.</Muted>
       <ToggleRow label="Attivo" hint="Se spento, il gruppo non compare ai clienti" value={active} onChange={setActive} />
 
       <Subtitle>Opzioni e prezzi</Subtitle>
