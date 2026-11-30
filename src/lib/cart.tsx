@@ -10,7 +10,11 @@ export interface CartLine {
   image_url: string | null;
   quantity: number;
   notes?: string;
+  /** aggiunte scelte (già incluse in price_cents) */
+  options?: CartOption[];
 }
+
+export interface CartOption { id: string; group: string; name: string; price_cents: number }
 
 interface CartState {
   lines: CartLine[];
@@ -46,7 +50,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     count: lines.reduce((s, l) => s + l.quantity, 0),
     subtotal: lines.reduce((s, l) => s + l.quantity * l.price_cents, 0),
     add: (line, quantity = 1) => {
-      const key = `${line.type}:${line.id}:${line.notes?.trim() ?? ''}`;
+      const opts = (line.options ?? []).map((o) => o.id).sort().join(',');
+      const key = `${line.type}:${line.id}:${opts}:${line.notes?.trim() ?? ''}`;
       setLines((prev) => {
         const existing = prev.find((l) => l.key === key);
         if (existing) return prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(l.quantity + quantity, 50) } : l));

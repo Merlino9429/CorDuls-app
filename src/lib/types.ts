@@ -126,6 +126,7 @@ export interface OrderItem {
   unit_price_cents: number;
   quantity: number;
   notes: string | null;
+  options?: { group: string; name: string; price_cents: number }[] | null;
 }
 
 export interface Order {
@@ -151,4 +152,23 @@ export interface Order {
   notes: string | null;
   created_at: string;
   order_items?: OrderItem[];
+}
+
+export interface ModifierOption {
+  id: string;
+  group_id: string;
+  name: string;
+  price_cents: number;
+  available: boolean;
+  sort_order: number;
+}
+
+export interface ModifierGroup {
+  id: string;
+  name: string;
+  min_select: number;
+  max_select: number | null;
+  active: boolean;
+  sort_order: number;
+  modifier_options?: ModifierOption[];
 }

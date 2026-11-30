@@ -13,6 +13,7 @@ const TILES: { title: string; hint: string; icon: keyof typeof Ionicons.glyphMap
   { title: 'Prodotti', hint: 'Menu, prezzi e foto', icon: 'fast-food-outline', href: '/admin/products' },
   { title: 'Categorie', hint: 'Sezioni del menu', icon: 'albums-outline', href: '/admin/categories' },
   { title: 'Combo', hint: 'Menu combinati', icon: 'layers-outline', href: '/admin/combos' },
+  { title: 'Aggiunte', hint: 'Creme, panna, snack e prezzi', icon: 'add-circle-outline', href: '/admin/modifiers' },
   { title: 'Promozioni', hint: 'Sconti, codici e banner', icon: 'pricetag-outline', href: '/admin/promotions' },
   { title: 'Tessera punti', hint: 'Clienti, punti e premi', icon: 'card-outline', href: '/admin/loyalty' },
   { title: 'Notifiche push', hint: 'Invia un messaggio a tutti', icon: 'notifications-outline', href: '/admin/notifications' },

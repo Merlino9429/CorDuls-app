@@ -12,7 +12,11 @@ interface CartLine {
   id: string;
   quantity: number;
   notes?: string;
+  /** id delle aggiunte scelte (solo prodotti) */
+  options?: string[];
 }
+
+interface OptionSnapshot { group: string; name: string; price_cents: number }
 
 interface Body {
   items: CartLine[];
@@ -41,7 +45,8 @@ Deno.serve(handler(async (req) => {
   }
   for (const l of body.items) {
     if (!['product', 'combo'].includes(l.type) || typeof l.id !== 'string' ||
-        !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 50) {
+        !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 50 ||
+        (l.options !== undefined && (!Array.isArray(l.options) || l.options.length > 20 || l.options.some((o) => typeof o !== 'string')))) {
       throw new HttpError('Carrello non valido');
     }
   }
@@ -83,17 +88,51 @@ Deno.serve(handler(async (req) => {
   for (const p of products ?? []) catalog.set(`product:${p.id}`, p);
   for (const c of combos ?? []) catalog.set(`combo:${c.id}`, c);
 
+  // ---- aggiunte: gruppi collegati ai prodotti nel carrello, con prezzi e regole dal DB ----
+  const { data: links } = productIds.length
+    ? await admin.from('product_modifier_groups')
+      .select('product_id, modifier_groups(id, name, min_select, max_select, active, modifier_options(id, name, price_cents, available))')
+      .in('product_id', productIds)
+    : { data: [] };
+  type Group = { id: string; name: string; min_select: number; max_select: number | null; active: boolean;
+    modifier_options: { id: string; name: string; price_cents: number; available: boolean }[] };
+  const groupsByProduct = new Map<string, Group[]>();
+  for (const link of (links ?? []) as unknown as { product_id: string; modifier_groups: Group | null }[]) {
+    if (!link.modifier_groups?.active) continue;
+    groupsByProduct.set(link.product_id, [...(groupsByProduct.get(link.product_id) ?? []), link.modifier_groups]);
+  }
+
   const lines = body.items.map((l) => {
     const item = catalog.get(`${l.type}:${l.id}`);
     if (!item || !item.available) throw new HttpError('Alcuni articoli non sono più disponibili. Aggiorna il carrello.');
+    let extra = 0;
+    let options: OptionSnapshot[] | null = null;
+    const groups = l.type === 'product' ? groupsByProduct.get(l.id) ?? [] : [];
+    const chosen = new Set(l.options ?? []);
+    if (chosen.size && l.type !== 'product') throw new HttpError('Carrello non valido');
+    const picked: OptionSnapshot[] = [];
+    for (const g of groups) {
+      const sel = g.modifier_options.filter((o) => chosen.has(o.id));
+      for (const o of sel) {
+        if (!o.available) throw new HttpError(`L'aggiunta "${o.name}" non è più disponibile. Aggiorna il carrello.`);
+        chosen.delete(o.id);
+        picked.push({ group: g.name, name: o.name, price_cents: o.price_cents });
+        extra += o.price_cents;
+      }
+      if (sel.length < g.min_select) throw new HttpError(`Per "${item.name}" scegli almeno ${g.min_select} in "${g.name}"`);
+      if (g.max_select != null && sel.length > g.max_select) throw new HttpError(`Per "${item.name}" puoi scegliere al massimo ${g.max_select} in "${g.name}"`);
+    }
+    if (chosen.size) throw new HttpError('Alcune aggiunte non sono più disponibili. Aggiorna il carrello.');
+    if (picked.length) options = picked;
     return {
       item_type: l.type,
       product_id: l.type === 'product' ? l.id : null,
       combo_id: l.type === 'combo' ? l.id : null,
       name: item.name,
-      unit_price_cents: item.price_cents,
+      unit_price_cents: item.price_cents + extra,
       quantity: l.quantity,
       notes: clean(l.notes, 200) || null,
+      options,
     };
   });
 
@@ -106,7 +145,8 @@ Deno.serve(handler(async (req) => {
     id: c.id, name: c.name, price_cents: c.price_cents,
     items: (c.combo_items ?? []) as { product_id: string; quantity: number }[],
   }));
-  const productLines = lines.filter((l) => l.item_type === 'product') as (typeof lines[number] & { product_id: string })[];
+  // i prodotti con aggiunte restano fuori dalle combo automatiche
+  const productLines = lines.filter((l) => l.item_type === 'product' && !l.options) as (typeof lines[number] & { product_id: string })[];
   const counts: Record<string, number> = {};
   const prices: Record<string, number> = {};
   for (const l of productLines) {
@@ -118,10 +158,10 @@ Deno.serve(handler(async (req) => {
   const finalLines = [
     ...grouped.comboLines.map((c) => ({
       item_type: 'combo' as const, product_id: null, combo_id: c.combo.id, name: c.combo.name,
-      unit_price_cents: c.combo.price_cents, quantity: c.quantity, notes: c.notes,
+      unit_price_cents: c.combo.price_cents, quantity: c.quantity, notes: c.notes, options: null,
     })),
     ...grouped.rest,
-    ...lines.filter((l) => l.item_type === 'combo'),
+    ...lines.filter((l) => l.item_type === 'combo' || l.options),
   ];
 
   const subtotal = finalLines.reduce((s, l) => s + l.unit_price_cents * l.quantity, 0);

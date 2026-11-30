@@ -131,6 +131,7 @@ export default function OrderScreen() {
               <Text style={{ color: Colors.text, flex: 1 }}>{it.quantity}× {it.item_type === 'combo' ? '⭐ ' : ''}{it.name}</Text>
               <Text style={{ color: Colors.text }}>{formatPrice(it.unit_price_cents * it.quantity)}</Text>
             </Row>
+            {it.options?.length ? <Muted>+ {it.options.map((o) => `${o.name}${o.price_cents ? ` (${formatPrice(o.price_cents)})` : ''}`).join(', ')}</Muted> : null}
             {it.notes ? <Muted>{it.notes}</Muted> : null}
           </View>
         ))}

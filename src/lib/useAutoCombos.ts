@@ -36,7 +36,7 @@ export function useAutoCombos(lines: CartLine[]) {
     const counts: Record<string, number> = {};
     const prices: Record<string, number> = {};
     for (const l of lines) {
-      if (l.type !== 'product') continue;
+      if (l.type !== 'product' || l.options?.length) continue;
       counts[l.id] = (counts[l.id] ?? 0) + l.quantity;
       prices[l.id] = l.price_cents;
     }

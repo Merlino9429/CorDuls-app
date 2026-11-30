@@ -56,7 +56,7 @@ export default function AdminOrders() {
             {o.fulfillment === 'delivery' ? '🛵' : '🛍️'} {o.customer_name} · {o.scheduled_for ? `ore ${formatTime(o.scheduled_for)}` : 'prima possibile'}
           </Text>
           <View style={{ marginTop: Spacing.xs }}>
-            {o.order_items?.map((i) => <Muted key={i.id}>{i.quantity}× {i.item_type === 'combo' ? '⭐ ' : ''}{i.name}{i.notes ? ` (${i.notes})` : ''}</Muted>)}
+            {o.order_items?.map((i) => <Muted key={i.id}>{i.quantity}× {i.item_type === 'combo' ? '⭐ ' : ''}{i.name}{i.options?.length ? ` + ${i.options.map((x) => x.name).join(', ')}` : ''}{i.notes ? ` (${i.notes})` : ''}</Muted>)}
           </View>
           <Row style={{ justifyContent: 'space-between', marginTop: Spacing.xs }}>
             <Muted>Ricevuto alle {formatTime(o.created_at)} · {o.paid ? 'Pagato' : 'Da incassare'}</Muted>

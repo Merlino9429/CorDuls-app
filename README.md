@@ -19,6 +19,7 @@ La stessa app ha un'**area Admin**, visibile solo agli account amministratore, p
 **Clienti**
 - Menu diviso per categorie, con foto, allergeni e note sul prodotto ("senza zucchero").
 - Combo, cioè menu composti da più prodotti a prezzo speciale.
+- **Aggiunte** ai prodotti (es. Creme, Panna, Snack) con il loro prezzo, scelte nella scheda prodotto; il server ricalcola sempre il prezzo. Si gestiscono da Admin → Aggiunte. I prodotti con aggiunte non entrano nelle combo automatiche.
 - **Combo automatiche**: se nel carrello ci sono tutti i prodotti di una combo più conveniente, la combo viene applicata da sola e il carrello mostra il risparmio. Se più combo sono possibili, viene scelta la combinazione che fa risparmiare di più. Il server rifà sempre lo stesso calcolo (`src/lib/combos.ts`, copiato identico in `supabase/functions/_shared/combos.ts`; controlla l'allineamento con `npm run check:shared`).
 - Promozioni: banner, sconti automatici e codici sconto.
 - Carrello, che resta salvato anche se chiudi l'app.
@@ -106,7 +107,7 @@ Sul computer servono Node.js 20 o superiore e la [Supabase CLI](https://supabase
    ```bash
    supabase login
    supabase link --project-ref <ID-PROGETTO>
-   supabase db push                 # crea tabelle, sicurezza e bucket "images" (migrazioni da 0001 a 0005)
+   supabase db push                 # crea tabelle, sicurezza e bucket "images" (migrazioni da 0001 a 0006)
    # facoltativo: dati di esempio
    psql "<connection string>" -f supabase/seed.sql
    ```

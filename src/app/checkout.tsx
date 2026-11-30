@@ -76,7 +76,7 @@ export default function CheckoutScreen() {
     setSubmitting(true);
     try {
       const res = await callFunction<{ order_id: string; checkout_url?: string }>('create-order', {
-        items: lines.map((l) => ({ type: l.type, id: l.id, quantity: l.quantity, notes: l.notes })),
+        items: lines.map((l) => ({ type: l.type, id: l.id, quantity: l.quantity, notes: l.notes, options: l.options?.map((o) => o.id) })),
         fulfillment,
         payment_method: payment,
         customer_name: name,

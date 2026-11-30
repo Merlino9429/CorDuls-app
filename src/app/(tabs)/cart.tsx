@@ -28,6 +28,7 @@ export default function CartScreen() {
             <Thumb uri={l.image_url} size={56} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: '700', color: Colors.text }}>{l.name}</Text>
+              {l.options?.length ? <Muted>+ {l.options.map((o) => o.name).join(', ')}</Muted> : null}
               {l.notes ? <Muted>Note: {l.notes}</Muted> : null}
               <Text style={{ color: Colors.primary, fontWeight: '700', marginTop: 2 }}>{formatPrice(l.price_cents * l.quantity)}</Text>
             </View>

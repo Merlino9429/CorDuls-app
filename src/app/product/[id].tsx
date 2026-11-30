@@ -1,26 +1,66 @@
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
-import { Button, Field, Loading, Muted, QuantityStepper, Row, Screen } from '@/components/ui';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { Button, Card, Field, Loading, Muted, QuantityStepper, Row, Screen } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { useCart } from '@/lib/cart';
+import { showAlert } from '@/lib/alert';
+import { type CartOption, useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import type { Product } from '@/lib/types';
+import type { ModifierGroup, Product } from '@/lib/types';
 
 export default function ProductScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const [product, setProduct] = useState<Product | null>(null);
+  const [groups, setGroups] = useState<ModifierGroup[]>([]);
+  const [selected, setSelected] = useState<Record<string, string[]>>({}); // group_id -> option ids
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState('');
   const { add } = useCart();
 
   useEffect(() => {
     supabase.from('products').select('*').eq('id', id).maybeSingle().then(({ data }) => setProduct(data as Product));
+    supabase.from('product_modifier_groups')
+      .select('sort_order, modifier_groups(*, modifier_options(*))')
+      .eq('product_id', id).order('sort_order')
+      .then(({ data }) => {
+        const list = ((data ?? []) as unknown as { modifier_groups: ModifierGroup | null }[])
+          .map((r) => r.modifier_groups)
+          .filter((g): g is ModifierGroup => !!g && g.active)
+          .map((g) => ({ ...g, modifier_options: (g.modifier_options ?? []).filter((o) => o.available).sort((a, b) => a.sort_order - b.sort_order) }))
+          .filter((g) => g.modifier_options.length > 0);
+        setGroups(list);
+      });
   }, [id]);
 
+  const chosen: CartOption[] = useMemo(() => groups.flatMap((g) =>
+    (g.modifier_options ?? []).filter((o) => selected[g.id]?.includes(o.id))
+      .map((o) => ({ id: o.id, group: g.name, name: o.name, price_cents: o.price_cents }))), [groups, selected]);
+
   if (!product) return <Loading />;
+
+  const unit = product.price_cents + chosen.reduce((s, o) => s + o.price_cents, 0);
+
+  const toggle = (g: ModifierGroup, optionId: string) => {
+    setSelected((prev) => {
+      const cur = prev[g.id] ?? [];
+      if (cur.includes(optionId)) return { ...prev, [g.id]: cur.filter((x) => x !== optionId) };
+      if (g.max_select === 1) return { ...prev, [g.id]: [optionId] };
+      if (g.max_select != null && cur.length >= g.max_select) return prev;
+      return { ...prev, [g.id]: [...cur, optionId] };
+    });
+  };
+
+  const addToCart = () => {
+    const missing = groups.find((g) => (selected[g.id]?.length ?? 0) < g.min_select);
+    if (missing) { showAlert('Manca una scelta', `Scegli ${missing.min_select === 1 ? 'un\'opzione' : `almeno ${missing.min_select} opzioni`} in "${missing.name}".`); return; }
+    add({
+      type: 'product', id: product.id, name: product.name, price_cents: unit, image_url: product.image_url,
+      notes: notes.trim() || undefined, options: chosen.length ? chosen : undefined,
+    }, qty);
+    router.back();
+  };
 
   return (
     <Screen>
@@ -32,19 +72,39 @@ export default function ProductScreen() {
       {product.description ? <Muted style={{ fontSize: 16, marginBottom: Spacing.md }}>{product.description}</Muted> : null}
       {product.allergens ? <Muted style={{ marginBottom: Spacing.md }}>Allergeni: {product.allergens}</Muted> : null}
 
+      {groups.map((g) => {
+        const rule = g.min_select > 0
+          ? (g.max_select === 1 ? 'Obbligatorio · scegline 1' : `Obbligatorio · almeno ${g.min_select}`)
+          : (g.max_select === 1 ? 'Facoltativo · massimo 1' : g.max_select ? `Facoltativo · fino a ${g.max_select}` : 'Facoltativo');
+        return (
+          <Card key={g.id}>
+            <Row style={{ justifyContent: 'space-between', marginBottom: Spacing.xs }}>
+              <Text style={{ fontSize: 17, fontWeight: '800', color: Colors.text }}>{g.name}</Text>
+              <Muted>{rule}</Muted>
+            </Row>
+            {(g.modifier_options ?? []).map((o) => {
+              const on = selected[g.id]?.includes(o.id) ?? false;
+              return (
+                <Pressable key={o.id} onPress={() => toggle(g, o.id)} accessibilityRole={g.max_select === 1 ? 'radio' : 'checkbox'} accessibilityState={{ checked: on }}
+                  style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: Spacing.md }}>
+                  <View style={{ width: 24, height: 24, borderRadius: g.max_select === 1 ? 12 : 7, borderWidth: 2, borderColor: on ? Colors.primary : Colors.border, backgroundColor: on ? Colors.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                    {on ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text> : null}
+                  </View>
+                  <Text style={{ flex: 1, fontSize: 16, color: Colors.text }}>{o.name}</Text>
+                  <Text style={{ fontSize: 15, color: o.price_cents ? Colors.text : Colors.textMuted }}>{o.price_cents ? `+ ${formatPrice(o.price_cents)}` : 'gratis'}</Text>
+                </Pressable>
+              );
+            })}
+          </Card>
+        );
+      })}
+
       <Field label="Note (facoltative)" placeholder="Es. senza zucchero" value={notes} onChangeText={setNotes} maxLength={200} />
 
       <Row style={{ justifyContent: 'space-between', marginTop: Spacing.md }}>
         <QuantityStepper value={qty} onChange={setQty} min={1} />
         <View style={{ flex: 1, marginLeft: Spacing.lg }}>
-          <Button
-            title={`Aggiungi · ${formatPrice(product.price_cents * qty)}`}
-            disabled={!product.available}
-            onPress={() => {
-              add({ type: 'product', id: product.id, name: product.name, price_cents: product.price_cents, image_url: product.image_url, notes: notes.trim() || undefined }, qty);
-              router.back();
-            }}
-          />
+          <Button title={`Aggiungi · ${formatPrice(unit * qty)}`} disabled={!product.available} onPress={addToCart} />
         </View>
       </Row>
     </Screen>

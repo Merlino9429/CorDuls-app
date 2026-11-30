@@ -23,6 +23,8 @@ export default function AdminLayout() {
       <Stack.Screen name="product/[id]" options={{ title: 'Prodotto' }} />
       <Stack.Screen name="categories" options={{ title: 'Categorie' }} />
       <Stack.Screen name="combos" options={{ title: 'Combo' }} />
+      <Stack.Screen name="modifiers" options={{ title: 'Aggiunte' }} />
+      <Stack.Screen name="modifier/[id]" options={{ title: 'Aggiunte' }} />
       <Stack.Screen name="combo/[id]" options={{ title: 'Combo' }} />
       <Stack.Screen name="promotions" options={{ title: 'Promozioni' }} />
       <Stack.Screen name="promotion/[id]" options={{ title: 'Promozione' }} />
