@@ -12,6 +12,8 @@ export interface CartLine {
   notes?: string;
   /** aggiunte scelte (già incluse in price_cents) */
   options?: CartOption[];
+  /** combo a scelta: prodotto e aggiunte per ogni scelta (inviati al server) */
+  slots?: { slot_id: string; product_id: string; options: string[] }[];
 }
 
 export interface CartOption { id: string; group: string; name: string; price_cents: number }
@@ -51,7 +53,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
     subtotal: lines.reduce((s, l) => s + l.quantity * l.price_cents, 0),
     add: (line, quantity = 1) => {
       const opts = (line.options ?? []).map((o) => o.id).sort().join(',');
-      const key = `${line.type}:${line.id}:${opts}:${line.notes?.trim() ?? ''}`;
+      const slots = line.slots ? JSON.stringify(line.slots) : '';
+      const key = `${line.type}:${line.id}:${opts}:${slots}:${line.notes?.trim() ?? ''}`;
       setLines((prev) => {
         const existing = prev.find((l) => l.key === key);
         if (existing) return prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(l.quantity + quantity, 50) } : l));

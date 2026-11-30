@@ -46,6 +46,18 @@ export interface Combo {
   available: boolean;
   sort_order: number;
   combo_items?: ComboItem[];
+  combo_slots?: ComboSlot[];
+}
+
+export type SlotRuleMode = 'included' | 'paid' | 'hidden';
+
+export interface ComboSlot {
+  id: string;
+  combo_id: string;
+  name: string;
+  sort_order: number;
+  combo_slot_products?: { product_id: string; sort_order: number; products: Product | null }[];
+  combo_slot_modifier_rules?: { group_id: string; mode: SlotRuleMode; max_select: number | null }[];
 }
 
 export type DiscountType = 'percent' | 'fixed' | 'none';

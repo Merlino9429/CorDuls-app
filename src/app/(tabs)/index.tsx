@@ -26,7 +26,7 @@ export default function MenuScreen() {
     const [c, p, co, pr, s] = await Promise.all([
       supabase.from('categories').select('*').eq('active', true).order('sort_order'),
       supabase.from('products').select('*').eq('available', true).order('sort_order'),
-      supabase.from('combos').select('*, combo_items(product_id, quantity, products(id, name))').eq('available', true).order('sort_order'),
+      supabase.from('combos').select('*, combo_items(product_id, quantity, products(id, name)), combo_slots(id, name, sort_order)').eq('available', true).order('sort_order'),
       supabase.from('promotions').select('*').eq('active', true).eq('show_in_app', true).order('sort_order').limit(5),
       supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
     ]);
@@ -108,6 +108,11 @@ export default function MenuScreen() {
                 {e.kind === 'combo' && e.item.combo_items?.length ? (
                   <Muted style={{ marginTop: 2 }}>
                     {e.item.combo_items.map((ci) => `${ci.quantity}× ${ci.products?.name ?? ''}`).join(' · ')}
+                  </Muted>
+                ) : null}
+                {e.kind === 'combo' && e.item.combo_slots?.length ? (
+                  <Muted style={{ marginTop: 2 }}>
+                    Scegli: {[...e.item.combo_slots].sort((x, y) => x.sort_order - y.sort_order).map((sl) => sl.name).join(' + ')}
                   </Muted>
                 ) : null}
               </View>

@@ -14,6 +14,8 @@ interface CartLine {
   notes?: string;
   /** id delle aggiunte scelte (solo prodotti) */
   options?: string[];
+  /** combo a scelta: prodotto e aggiunte scelti per ogni scelta */
+  slots?: { slot_id: string; product_id: string; options?: string[] }[];
 }
 
 interface OptionSnapshot { group: string; name: string; price_cents: number }
@@ -46,7 +48,10 @@ Deno.serve(handler(async (req) => {
   for (const l of body.items) {
     if (!['product', 'combo'].includes(l.type) || typeof l.id !== 'string' ||
         !Number.isInteger(l.quantity) || l.quantity < 1 || l.quantity > 50 ||
-        (l.options !== undefined && (!Array.isArray(l.options) || l.options.length > 20 || l.options.some((o) => typeof o !== 'string')))) {
+        (l.options !== undefined && (!Array.isArray(l.options) || l.options.length > 20 || l.options.some((o) => typeof o !== 'string'))) ||
+        (l.slots !== undefined && (!Array.isArray(l.slots) || l.slots.length > 10 || l.slots.some((x) =>
+          !x || typeof x.slot_id !== 'string' || typeof x.product_id !== 'string' ||
+          (x.options !== undefined && (!Array.isArray(x.options) || x.options.length > 20 || x.options.some((o) => typeof o !== 'string'))))))) {
       throw new HttpError('Carrello non valido');
     }
   }
@@ -89,10 +94,12 @@ Deno.serve(handler(async (req) => {
   for (const c of combos ?? []) catalog.set(`combo:${c.id}`, c);
 
   // ---- aggiunte: gruppi collegati ai prodotti nel carrello, con prezzi e regole dal DB ----
-  const { data: links } = productIds.length
+  const slotProductIds = body.items.flatMap((l) => (l.slots ?? []).map((x) => x.product_id));
+  const linkProductIds = [...new Set([...productIds, ...slotProductIds])];
+  const { data: links } = linkProductIds.length
     ? await admin.from('product_modifier_groups')
       .select('product_id, modifier_groups(id, name, min_select, max_select, price_cents, active, modifier_options(id, name, price_cents, available))')
-      .in('product_id', productIds)
+      .in('product_id', linkProductIds)
     : { data: [] };
   type Group = { id: string; name: string; min_select: number; max_select: number | null; price_cents: number; active: boolean;
     modifier_options: { id: string; name: string; price_cents: number; available: boolean }[] };
@@ -102,9 +109,64 @@ Deno.serve(handler(async (req) => {
     groupsByProduct.set(link.product_id, [...(groupsByProduct.get(link.product_id) ?? []), link.modifier_groups]);
   }
 
+  // ---- combo a scelta: scelte, prodotti ammessi e regole sulle aggiunte ----
+  type Slot = { id: string; combo_id: string; name: string; sort_order: number;
+    combo_slot_products: { product_id: string; products: { id: string; name: string; available: boolean } | null }[];
+    combo_slot_modifier_rules: { group_id: string; mode: 'included' | 'paid' | 'hidden'; max_select: number | null }[] };
+  const { data: slotRows } = comboIds.length
+    ? await admin.from('combo_slots')
+      .select('id, combo_id, name, sort_order, combo_slot_products(product_id, products(id, name, available)), combo_slot_modifier_rules(group_id, mode, max_select)')
+      .in('combo_id', comboIds)
+    : { data: [] };
+  const slotsByCombo = new Map<string, Slot[]>();
+  for (const sl of (slotRows ?? []) as unknown as Slot[]) {
+    slotsByCombo.set(sl.combo_id, [...(slotsByCombo.get(sl.combo_id) ?? []), sl].sort((a, b) => a.sort_order - b.sort_order));
+  }
+
+  function priceComboChoices(comboName: string, slots: Slot[], sel: NonNullable<CartLine['slots']>) {
+    const picked: OptionSnapshot[] = [];
+    let extra = 0;
+    if (sel.length !== slots.length) throw new HttpError(`Completa tutte le scelte della combo "${comboName}"`);
+    for (const slot of slots) {
+      const s = sel.find((x) => x.slot_id === slot.id);
+      const prod = s && slot.combo_slot_products.find((p) => p.product_id === s.product_id)?.products;
+      if (!s || !prod) throw new HttpError(`Scelta non valida in "${slot.name}". Aggiorna il carrello.`);
+      if (!prod.available) throw new HttpError(`"${prod.name}" non è più disponibile. Aggiorna il carrello.`);
+      picked.push({ group: slot.name, name: prod.name, price_cents: 0 });
+      const chosen = new Set(s.options ?? []);
+      for (const g of groupsByProduct.get(prod.id) ?? []) {
+        const rule = slot.combo_slot_modifier_rules.find((r) => r.group_id === g.id);
+        const mode = rule?.mode ?? 'paid';
+        const opts = g.modifier_options.filter((o) => chosen.has(o.id));
+        if (mode === 'hidden' && opts.length) throw new HttpError(`"${g.name}" non è disponibile in questa combo`);
+        const max = mode === 'included' ? (rule?.max_select ?? g.max_select) : g.max_select;
+        if (max != null && opts.length > max) throw new HttpError(`In "${slot.name}" puoi scegliere al massimo ${max} in "${g.name}"`);
+        if (mode === 'paid' && opts.length < g.min_select) throw new HttpError(`In "${slot.name}" scegli almeno ${g.min_select} in "${g.name}"`);
+        for (const [i, o] of opts.entries()) {
+          if (!o.available) throw new HttpError(`L'aggiunta "${o.name}" non è più disponibile. Aggiorna il carrello.`);
+          chosen.delete(o.id);
+          const p = mode === 'included' ? 0 : o.price_cents + (i === 0 ? (g.price_cents ?? 0) : 0);
+          picked.push({ group: g.name, name: o.name, price_cents: p });
+          extra += p;
+        }
+      }
+      if (chosen.size) throw new HttpError('Alcune aggiunte non sono più disponibili. Aggiorna il carrello.');
+    }
+    return { picked, extra };
+  }
+
   const lines = body.items.map((l) => {
     const item = catalog.get(`${l.type}:${l.id}`);
     if (!item || !item.available) throw new HttpError('Alcuni articoli non sono più disponibili. Aggiorna il carrello.');
+    const comboSlots = l.type === 'combo' ? slotsByCombo.get(l.id) ?? [] : [];
+    if (comboSlots.length) {
+      const { picked, extra } = priceComboChoices(item.name, comboSlots, l.slots ?? []);
+      return {
+        item_type: l.type, product_id: null, combo_id: l.id, name: item.name,
+        unit_price_cents: item.price_cents + extra, quantity: l.quantity,
+        notes: clean(l.notes, 200) || null, options: picked as OptionSnapshot[] | null,
+      };
+    }
     let extra = 0;
     let options: OptionSnapshot[] | null = null;
     const groups = l.type === 'product' ? groupsByProduct.get(l.id) ?? [] : [];

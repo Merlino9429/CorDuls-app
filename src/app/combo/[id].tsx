@@ -8,6 +8,7 @@ import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Combo } from '@/lib/types';
+import { ComboBuilder } from '@/components/ComboBuilder';
 
 export default function ComboScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -16,7 +17,9 @@ export default function ComboScreen() {
   const { add } = useCart();
 
   useEffect(() => {
-    supabase.from('combos').select('*, combo_items(product_id, quantity, products(id, name))').eq('id', id).maybeSingle()
+    supabase.from('combos')
+      .select('*, combo_items(product_id, quantity, products(id, name)), combo_slots(*, combo_slot_products(product_id, sort_order, products(*)), combo_slot_modifier_rules(group_id, mode, max_select))')
+      .eq('id', id).maybeSingle()
       .then(({ data }) => setCombo(data as Combo));
   }, [id]);
 
@@ -30,6 +33,7 @@ export default function ComboScreen() {
       <Text style={{ fontSize: 26, fontWeight: '800', color: Colors.text }}>⭐ {combo.name}</Text>
       <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary, marginVertical: Spacing.sm }}>{formatPrice(combo.price_cents)}</Text>
       {combo.description ? <Muted style={{ fontSize: 16, marginBottom: Spacing.md }}>{combo.description}</Muted> : null}
+      {combo.combo_slots?.length ? <ComboBuilder combo={combo} /> : (<>
       <Card>
         <Text style={{ fontWeight: '700', color: Colors.text, marginBottom: Spacing.xs }}>Cosa contiene</Text>
         {combo.combo_items?.map((ci) => <Muted key={ci.product_id}>• {ci.quantity}× {ci.products?.name}</Muted>)}
@@ -47,6 +51,7 @@ export default function ComboScreen() {
           />
         </View>
       </Row>
+      </>)}
     </Screen>
   );
 }
