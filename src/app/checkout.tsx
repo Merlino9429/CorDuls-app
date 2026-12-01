@@ -85,7 +85,7 @@ export default function CheckoutScreen() {
         payment_method: payment,
         customer_name: name,
         phone,
-        address: fulfillment === 'delivery' ? address : undefined,
+        address: address.trim(),
         scheduled_for: slot,
         notes,
         promo_code: promoCode.trim() || undefined,
