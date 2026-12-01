@@ -3,6 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
+import { ReceiptCard } from '@/components/ReceiptCard';
 import { Button, Card, Loading, Muted, Row, Screen, Subtitle } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { callFunction } from '@/lib/api';
@@ -150,6 +151,8 @@ export default function OrderScreen() {
 
       {isAdmin ? (
         <>
+          <Subtitle>Scontrino</Subtitle>
+          <ReceiptCard order={order} onChange={load} />
           <Subtitle>Gestione (admin)</Subtitle>
           <Button title={`📞 Chiama ${order.customer_name}`} variant="secondary" onPress={() => Linking.openURL(`tel:${order.phone}`)} style={{ marginBottom: Spacing.sm }} />
           {flow.filter((st) => st !== order.status).map((st) => (

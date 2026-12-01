@@ -2,7 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
-import { Card, Empty, Muted, Row, Segmented } from '@/components/ui';
+import { Badge, Card, Empty, Muted, Row, Segmented } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { ACTIVE_STATUSES, formatPrice, formatTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -50,7 +50,10 @@ export default function AdminOrders() {
         <Card onPress={() => router.push(`/order/${o.id}`)}>
           <Row style={{ justifyContent: 'space-between' }}>
             <Text style={{ fontSize: 18, fontWeight: '900', color: Colors.text }}>#{o.number}</Text>
-            <OrderStatusBadge status={o.status} />
+            <Row style={{ gap: Spacing.xs }}>
+              {o.status !== 'cancelled' ? (o.receipt_done_at ? <Badge label="🧾 Scontrino fatto" color={Colors.success} /> : <Badge label="🧾 Scontrino da fare" color={Colors.warning} />) : null}
+              <OrderStatusBadge status={o.status} />
+            </Row>
           </Row>
           <Text style={{ color: Colors.text, fontWeight: '600', marginTop: 2 }}>
             {o.fulfillment === 'delivery' ? '🛵' : '🛍️'} {o.customer_name} · {o.scheduled_for ? `ore ${formatTime(o.scheduled_for)}` : 'prima possibile'}

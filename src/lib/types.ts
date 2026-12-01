@@ -165,6 +165,7 @@ export interface Order {
   address: string | null;
   scheduled_for: string | null;
   notes: string | null;
+  receipt_done_at?: string | null;
   created_at: string;
   order_items?: OrderItem[];
 }
