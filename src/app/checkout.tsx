@@ -9,7 +9,7 @@ import { Colors, Spacing } from '@/constants/theme';
 import { callFunction } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { PENDING_PAYMENT_KEY, useCart } from '@/lib/cart';
-import { formatPrice } from '@/lib/format';
+import { formatPrice, ordersPausedText } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { StoreSettings } from '@/lib/types';
 import { useAutoCombos } from '@/lib/useAutoCombos';
@@ -122,6 +122,18 @@ export default function CheckoutScreen() {
       setSubmitting(false);
     }
   };
+
+  const paused = ordersPausedText(settings);
+  if (paused) {
+    return (
+      <Screen>
+        <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
+          <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>🗓️ {paused}</Text>
+          <Muted>Fino ad allora non è possibile inviare ordini. Il carrello resta salvato: potrai ordinare appena riapriamo.</Muted>
+        </Card>
+      </Screen>
+    );
+  }
 
   if (!settings.accepting_orders) {
     return (

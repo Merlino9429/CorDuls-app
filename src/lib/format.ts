@@ -50,3 +50,41 @@ export function promoLabel(p: Pick<Promotion, 'discount_type' | 'discount_value'
   if (p.discount_type === 'fixed') return `-${formatPrice(p.discount_value)}`;
   return null;
 }
+
+const ROME = 'Europe/Rome';
+
+/** "sabato 19 dicembre alle 17:30" (ora italiana) */
+export function formatResumeAt(iso: string) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('it-IT', { timeZone: ROME, weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.weekday} ${p.day} ${p.month} alle ${p.hour}:${p.minute}`;
+}
+
+/** Ordini sospesi fino a una data futura? Restituisce il testo dell'avviso, o null se si può ordinare. */
+export function ordersPausedText(s: { orders_resume_at?: string | null } | null | undefined, now = Date.now()) {
+  if (!s?.orders_resume_at || new Date(s.orders_resume_at).getTime() <= now) return null;
+  return `Gli ordini riprenderanno ${formatResumeAt(s.orders_resume_at)}`;
+}
+
+/** ISO -> "19/12/2026 17:30" in ora italiana (per il campo admin) */
+export function isoToRomeInput(iso: string | null) {
+  if (!iso) return '';
+  const p = Object.fromEntries(new Intl.DateTimeFormat('it-IT', { timeZone: ROME, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`;
+}
+
+/** "19/12/2026 17:30" (ora italiana) -> ISO. undefined se non valido, null se vuoto. */
+export function romeInputToIso(input: string): string | null | undefined {
+  const t = input.trim();
+  if (!t) return null;
+  const m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2})[:.](\d{2})$/);
+  if (!m) return undefined;
+  const [d, mo, y, h, mi] = m.slice(1).map(Number);
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  // differenza tra l'ora di Roma e UTC in quel momento (CET/CEST)
+  const back = isoToRomeInput(new Date(guess).toISOString()).match(/^(\d+)\/(\d+)\/(\d+) (\d+):(\d+)$/)!.slice(1).map(Number);
+  const offset = Date.UTC(back[2], back[1] - 1, back[0], back[3], back[4]) - guess;
+  const iso = new Date(guess - offset);
+  return Number.isNaN(iso.getTime()) ? undefined : iso.toISOString();
+}

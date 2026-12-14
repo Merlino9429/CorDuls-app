@@ -4,7 +4,7 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View
 import { Card, Empty, Loading, Muted, Thumb } from '@/components/ui';
 import { WebAppBanner } from '@/components/WebAppBanner';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { formatPrice } from '@/lib/format';
+import { formatPrice, ordersPausedText } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Category, Combo, Product, Promotion, StoreSettings } from '@/lib/types';
 
@@ -65,6 +65,12 @@ export default function MenuScreen() {
       ListHeaderComponent={
         <View>
           <WebAppBanner />
+          {settings && settings.accepting_orders && ordersPausedText(settings) ? (
+            <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
+              <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>🗓️ {ordersPausedText(settings)}</Text>
+              <Muted>Fino ad allora non è possibile ordinare dall&apos;app. Intanto puoi guardare il menu: ci vediamo presto!</Muted>
+            </Card>
+          ) : null}
           {settings && !settings.accepting_orders ? (
             <Card style={{ backgroundColor: '#FFF1E0' }}>
               <Text style={{ fontWeight: '700', color: Colors.warning }}>Ordini momentaneamente chiusi</Text>

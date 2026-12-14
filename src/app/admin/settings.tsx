@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Button, Field, Loading, Screen, Subtitle, ToggleRow } from '@/components/ui';
+import { Button, Field, Loading, Muted, Screen, Subtitle, ToggleRow } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { centsToInput, parsePrice } from '@/lib/format';
+import { centsToInput, isoToRomeInput, ordersPausedText, parsePrice, romeInputToIso } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { StoreSettings } from '@/lib/types';
 import { showAlert } from '@/lib/alert';
@@ -15,6 +15,7 @@ export default function AdminSettings() {
   const [perEuro, setPerEuro] = useState('');
   const [welcome, setWelcome] = useState('');
   const [saving, setSaving] = useState(false);
+  const [resume, setResume] = useState('');
 
   useEffect(() => {
     supabase.from('store_settings').select('*').eq('id', 1).single().then(({ data }) => {
@@ -27,6 +28,7 @@ export default function AdminSettings() {
         setPrep(String(st.prep_time_minutes));
         setPerEuro(String(st.points_per_euro ?? 1));
         setWelcome(String(st.loyalty_welcome_points ?? 0));
+        setResume(isoToRomeInput(st.orders_resume_at));
       }
     });
   }, []);
@@ -35,10 +37,12 @@ export default function AdminSettings() {
   const set = <K extends keyof StoreSettings>(k: K, v: StoreSettings[K]) => setS({ ...s, [k]: v });
 
   const save = async () => {
+    const resumeIso = romeInputToIso(resume);
+    if (resumeIso === undefined) { showAlert('Data non valida', 'Scrivi la data così: 19/12/2026 17:30'); return; }
     setSaving(true);
     const { error } = await supabase.from('store_settings').update({
       store_name: s.store_name, address: s.address, phone: s.phone, opening_hours: s.opening_hours,
-      accepting_orders: s.accepting_orders, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
+      accepting_orders: s.accepting_orders, orders_resume_at: resumeIso, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
       cash_enabled: s.cash_enabled,
       card_payments_enabled: s.card_payments_enabled,
       delivery_fee_cents: parsePrice(fee) ?? 0,
@@ -56,6 +60,12 @@ export default function AdminSettings() {
   return (
     <Screen>
       <ToggleRow label="Accetto ordini" hint="Disattiva per chiudere temporaneamente gli ordini" value={s.accepting_orders} onChange={(v) => set('accepting_orders', v)} />
+      <Field label="Ordini in pausa fino al (gg/mm/aaaa hh:mm)" value={resume} onChangeText={setResume} placeholder="Es. 19/12/2026 17:30 — vuoto = nessuna pausa" />
+      <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>
+        {ordersPausedText({ orders_resume_at: romeInputToIso(resume) ?? null })
+          ? `L'app mostra "${ordersPausedText({ orders_resume_at: romeInputToIso(resume) ?? null })}" e blocca gli ordini fino ad allora; poi riapre da sola.`
+          : 'Nessuna pausa: si può ordinare normalmente. Svuota il campo e salva per riaprire subito.'}
+      </Muted>
 
       <Subtitle>Negozio</Subtitle>
       <Field label="Nome" value={s.store_name} onChangeText={(v) => set('store_name', v)} />

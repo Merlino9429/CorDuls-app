@@ -75,6 +75,13 @@ Deno.serve(handler(async (req) => {
   // ---- impostazioni negozio ----
   const { data: settings } = await admin.from('store_settings').select('*').eq('id', 1).single();
   if (!settings?.accepting_orders) throw new HttpError('Al momento non accettiamo ordini');
+  if (settings.orders_resume_at && new Date(settings.orders_resume_at).getTime() > Date.now()) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('it-IT', {
+      timeZone: 'Europe/Rome', weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).formatToParts(new Date(settings.orders_resume_at)).map((x) => [x.type, x.value]));
+    const when = `${p.weekday} ${p.day} ${p.month} alle ${p.hour}:${p.minute}`;
+    throw new HttpError(`Gli ordini riprenderanno ${when}`);
+  }
   if (body.fulfillment === 'pickup' && !settings.pickup_enabled) throw new HttpError('Il ritiro non è disponibile');
   if (body.fulfillment === 'delivery' && !settings.delivery_enabled) throw new HttpError('La consegna non è disponibile');
   if (body.payment_method === 'cash' && !settings.cash_enabled) throw new HttpError('Il pagamento alla consegna non è disponibile');
