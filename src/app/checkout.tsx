@@ -11,7 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { PENDING_PAYMENT_KEY, useCart } from '@/lib/cart';
 import { formatPrice, ordersPausedText } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import type { StoreSettings } from '@/lib/types';
+import type { Promotion, StoreSettings } from '@/lib/types';
 import { useAutoCombos } from '@/lib/useAutoCombos';
 import { getSavedCollabCode, normalizeCollabCode, saveCollabCode } from '@/lib/collab';
 import { useLoyalty } from '@/lib/loyalty';
@@ -48,6 +48,25 @@ export default function CheckoutScreen() {
   const [collab, setCollab] = useState('');
   const { balance, rewards } = useLoyalty(session?.user.id);
   const [submitting, setSubmitting] = useState(false);
+  const [gift, setGift] = useState<Promotion | null>(null);
+
+  // promo personale (es. sconto regalato dal negozio): applicata in automatico se non si usa un codice
+  useEffect(() => {
+    const uid = session?.user.id;
+    if (!uid) return;
+    (async () => {
+      const { data } = await supabase.from('promotions').select('*').eq('user_id', uid).eq('active', true).is('code', null).neq('discount_type', 'none');
+      const list = ((data as Promotion[]) ?? []).filter((p) => !p.ends_at || new Date(p.ends_at) >= new Date());
+      const once = list.filter((p) => p.single_use).map((p) => p.id);
+      let usedIds = new Set<string>();
+      if (once.length) {
+        const { data: used } = await supabase.from('orders').select('promotion_id').eq('user_id', uid).in('promotion_id', once)
+          .not('status', 'in', '(pending_payment,payment_failed,cancelled)');
+        usedIds = new Set((used ?? []).map((o) => o.promotion_id as string));
+      }
+      setGift(list.find((p) => !usedIds.has(p.id)) ?? null);
+    })();
+  }, [session?.user.id]);
 
   useEffect(() => {
     supabase.from('store_settings').select('*').eq('id', 1).maybeSingle().then(({ data }) => {
@@ -73,6 +92,9 @@ export default function CheckoutScreen() {
   const slots = buildSlots(settings.prep_time_minutes);
   const reward = settings.loyalty_enabled ? rewards.find((r) => r.id === rewardId && balance >= r.points_cost) ?? null : null;
   const rewardDiscount = reward ? Math.min(reward.discount_cents, subtotal) : 0;
+  const giftDiscount = gift && !promoCode.trim() && subtotal >= gift.min_order_cents
+    ? (gift.discount_type === 'percent' ? Math.round((subtotal * Math.min(gift.discount_value, 100)) / 100) : Math.min(gift.discount_value, subtotal))
+    : 0;
 
   const submit = async () => {
     if (!name.trim() || !phone.trim()) { showAlert('Attenzione', 'Inserisci nome e telefono.'); return; }
@@ -219,6 +241,9 @@ export default function CheckoutScreen() {
           <Row style={{ justifyContent: 'space-between' }}><Muted>Risparmio combo</Muted><Text style={{ color: Colors.success }}>-{formatPrice(comboSaving)}</Text></Row>
         ) : null}
         <Row style={{ justifyContent: 'space-between', marginTop: comboSaving > 0 ? 4 : 0 }}><Muted>Subtotale</Muted><Text style={{ color: Colors.text }}>{formatPrice(subtotal)}</Text></Row>
+        {giftDiscount > 0 ? (
+          <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🎁 {gift!.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(giftDiscount)}</Text></Row>
+        ) : null}
         {reward ? (
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>{reward.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(rewardDiscount)}</Text></Row>
         ) : null}
@@ -227,7 +252,7 @@ export default function CheckoutScreen() {
         ) : null}
         <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
           <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>Totale stimato</Text>
-          <Text style={{ fontWeight: '800', fontSize: 18, color: Colors.primary }}>{formatPrice(subtotal - rewardDiscount + deliveryFee)}</Text>
+          <Text style={{ fontWeight: '800', fontSize: 18, color: Colors.primary }}>{formatPrice(Math.max(0, subtotal - giftDiscount - rewardDiscount) + deliveryFee)}</Text>
         </Row>
         <Muted style={{ marginTop: 4 }}>Eventuali sconti vengono applicati alla conferma.</Muted>
       </Card>

@@ -76,6 +76,10 @@ export interface Promotion {
   active: boolean;
   show_in_app: boolean;
   sort_order: number;
+  /** promo personale: solo questo cliente può usarla */
+  user_id?: string | null;
+  /** usabile una sola volta per cliente */
+  single_use?: boolean;
 }
 
 export interface StoreSettings {

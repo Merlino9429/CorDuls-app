@@ -246,15 +246,26 @@ Deno.serve(handler(async (req) => {
     .or(`starts_at.is.null,starts_at.lte.${now}`)
     .or(`ends_at.is.null,ends_at.gte.${now}`);
   promoQuery = promoCode ? promoQuery.eq('code', promoCode) : promoQuery.is('code', null);
-  const { data: promos } = await promoQuery;
-  if (promoCode && !promos?.length) throw new HttpError('Codice promozionale non valido o scaduto');
+  // promo personali: solo per il cliente a cui sono riservate
+  promoQuery = promoQuery.or(`user_id.is.null,user_id.eq.${user.id}`);
+  const { data: found } = await promoQuery;
+  // promo "una sola volta": escluse se il cliente le ha già usate in un ordine valido
+  let promos = found ?? [];
+  const once = promos.filter((p) => p.single_use).map((p) => p.id);
+  if (once.length) {
+    const { data: used } = await admin.from('orders').select('promotion_id').eq('user_id', user.id).in('promotion_id', once)
+      .not('status', 'in', '(pending_payment,payment_failed,cancelled)');
+    const usedIds = new Set((used ?? []).map((o) => o.promotion_id));
+    promos = promos.filter((p) => !usedIds.has(p.id));
+  }
+  if (promoCode && !promos.length) throw new HttpError('Codice promozionale non valido o scaduto');
 
   const discountOf = (p: { discount_type: string; discount_value: number }) =>
     p.discount_type === 'percent'
       ? Math.round((subtotal * Math.min(p.discount_value, 100)) / 100)
       : Math.min(p.discount_value, subtotal);
   let best: { id: string; discount: number } | null = null;
-  for (const p of promos ?? []) {
+  for (const p of promos) {
     if (subtotal < p.min_order_cents) continue;
     const d = discountOf(p);
     if (!best || d > best.discount) best = { id: p.id, discount: d };

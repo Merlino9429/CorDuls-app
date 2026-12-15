@@ -34,7 +34,7 @@ export default function AdminPromotions() {
             <Thumb uri={p.image_url} size={56} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: '700', color: Colors.text }}>{p.title}</Text>
-              <Muted>{[promoLabel(p), p.code ? `codice ${p.code}` : 'automatica'].filter(Boolean).join(' · ')}</Muted>
+              <Muted>{[promoLabel(p), p.code ? `codice ${p.code}` : 'automatica', p.user_id ? '🎁 personale per un cliente' : null, p.single_use ? 'una sola volta' : null].filter(Boolean).join(' · ')}</Muted>
             </View>
             <Badge label={isLive(p) ? 'Attiva' : 'Non attiva'} color={isLive(p) ? Colors.success : Colors.textMuted} />
           </Row>
