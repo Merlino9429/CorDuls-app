@@ -7,6 +7,7 @@ import { ReceiptCard } from '@/components/ReceiptCard';
 import { Button, Card, Loading, Muted, Row, Screen, Subtitle } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { callFunction } from '@/lib/api';
+import { navigationUrl } from '@/lib/maps';
 import { useAuth } from '@/lib/auth';
 import { PENDING_PAYMENT_KEY, useCart } from '@/lib/cart';
 import { formatDateTime, formatPrice, formatTime, STATUS_LABELS } from '@/lib/format';
@@ -154,6 +155,9 @@ export default function OrderScreen() {
           <Subtitle>Scontrino</Subtitle>
           <ReceiptCard order={order} onChange={load} />
           <Subtitle>Gestione (admin)</Subtitle>
+          {order.address ? (
+            <Button title={order.fulfillment === 'delivery' ? '🧭 Naviga verso l\'indirizzo di consegna' : '🧭 Apri l\'indirizzo in Maps'} onPress={() => Linking.openURL(navigationUrl(order.address!))} style={{ marginBottom: Spacing.sm }} />
+          ) : null}
           <Button title={`📞 Chiama ${order.customer_name}`} variant="secondary" onPress={() => Linking.openURL(`tel:${order.phone}`)} style={{ marginBottom: Spacing.sm }} />
           {flow.filter((st) => st !== order.status).map((st) => (
             <Button key={st} title={`Segna come: ${STATUS_LABELS[st]}`} onPress={() => setStatus(st)} loading={busy === st} style={{ marginBottom: Spacing.sm }} />

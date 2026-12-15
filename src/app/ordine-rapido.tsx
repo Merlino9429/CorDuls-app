@@ -1,12 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, View } from 'react-native';
 import { Logo } from '@/components/Logo';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
 import { Button, Card, Loading, Muted, Row, Screen } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { callFunction } from '@/lib/api';
 import { formatPrice, formatTime } from '@/lib/format';
+import { navigationUrl } from '@/lib/maps';
 import type { OrderStatus } from '@/lib/types';
 
 type QuickOrder = {
@@ -91,6 +92,9 @@ export default function QuickOrderAction() {
         {order.address ? <Muted>📍 {order.address}</Muted> : null}
         {order.notes ? <Muted>📝 {order.notes}</Muted> : null}
       </Card>
+      {order.address && order.fulfillment === 'delivery' ? (
+        <Button title="🧭 Naviga verso l'indirizzo" variant="secondary" onPress={() => Linking.openURL(navigationUrl(order.address!))} style={{ marginBottom: Spacing.sm }} />
+      ) : null}
       <Button title="Apri in Admin → Ordini" variant="secondary" onPress={() => router.push(`/order/${order.id}`)} />
     </Screen>
   );

@@ -8,6 +8,8 @@ const SITE = (Deno.env.get('APP_WEB_URL') ?? 'https://corduls.it').replace(/\/$/
 const FROM = Deno.env.get('WELCOME_FROM') ?? 'Cor Duls <info@corduls.it>';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+export const navigationUrl = (address: string) =>
+  `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address.trim())}&travelmode=driving`;
 const eur = (c: number) => `€ ${(c / 100).toFixed(2).replace('.', ',')}`;
 
 async function hmacKey() {
@@ -70,11 +72,12 @@ export async function emailNewOrder(orderId: string) {
     <h1 style="margin:4px 0 4px;font-size:30px">#${o.number} · ${delivery ? '🛵 Consegna' : '🛍️ Ritiro'}</h1>
     <p style="margin:0 0 16px;font-size:16px">Per le <b>${when}</b> · <b>${eur(o.total_cents)}</b> · ${o.paid ? '💳 <b style="color:#2E8B57">già pagato</b>' : '💶 <b>da incassare</b>'}</p>
     <p style="text-align:center;margin:0 0 20px"><a href="${link}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;font-size:18px;padding:16px 36px;border-radius:999px;display:inline-block">👩‍🍳 In preparazione</a></p>
+    ${delivery && o.address ? `<p style="text-align:center;margin:-8px 0 20px"><a href="${esc(navigationUrl(o.address))}" style="background:#ffffff;color:#A9458F;border:2px solid #A9458F;text-decoration:none;font-weight:bold;font-size:16px;padding:12px 28px;border-radius:999px;display:inline-block">🧭 Naviga verso l'indirizzo</a></p>` : ''}
     <table style="width:100%;border-collapse:collapse;border-top:1px solid #EADFD6;border-bottom:1px solid #EADFD6;margin:0 0 16px">${items}</table>
     <table style="width:100%;border-collapse:collapse;margin:0 0 8px">
       ${row('Cliente', esc(o.customer_name))}
       ${row('Telefono', `<a href="tel:${esc(o.phone)}" style="color:#A9458F">${esc(o.phone)}</a>`)}
-      ${o.address ? row(delivery ? 'Consegna a' : 'Indirizzo', esc(o.address)) : ''}
+      ${o.address ? row(delivery ? 'Consegna a' : 'Indirizzo', `<a href="${esc(navigationUrl(o.address))}" style="color:#A9458F">📍 ${esc(o.address)}</a>`) : ''}
       ${o.notes ? row('Note', esc(o.notes)) : ''}
       ${o.discount_cents || o.reward_discount_cents ? row('Sconti', `-${eur(o.discount_cents + o.reward_discount_cents)}`) : ''}
       ${o.partner_code ? row('Collab', esc(o.partner_code)) : ''}
