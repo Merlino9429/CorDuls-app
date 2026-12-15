@@ -2,6 +2,7 @@ import { admin } from './clients.ts';
 import { sendToAdmins, sendToUsers } from './push.ts';
 import { getCheckout } from './sumup.ts';
 import { refundRedemption } from './loyalty.ts';
+import { emailNewOrder } from './orderEmail.ts';
 
 export const STATUS_MESSAGES: Record<string, { title: string; body: string }> = {
   received: { title: 'Ordine ricevuto ✅', body: 'Abbiamo ricevuto il tuo ordine #{n}.' },
@@ -24,6 +25,8 @@ export async function notifyCustomer(order: { id: string; number: number; user_i
 }
 
 export async function notifyNewOrder(order: { id: string; number: number; total_cents: number; fulfillment: string }) {
+  // l'email non deve mai bloccare l'ordine
+  await emailNewOrder(order.id).catch((e) => console.error('emailNewOrder', e));
   await sendToAdmins({
     title: `Nuovo ordine #${order.number} 🔔`,
     body: `${order.fulfillment === 'delivery' ? 'Consegna' : 'Ritiro'} · € ${(order.total_cents / 100).toFixed(2).replace('.', ',')}`,
