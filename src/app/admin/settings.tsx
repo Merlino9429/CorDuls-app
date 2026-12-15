@@ -42,7 +42,7 @@ export default function AdminSettings() {
     setSaving(true);
     const { error } = await supabase.from('store_settings').update({
       store_name: s.store_name, address: s.address, phone: s.phone, opening_hours: s.opening_hours,
-      accepting_orders: s.accepting_orders, orders_resume_at: resumeIso, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
+      accepting_orders: s.accepting_orders, orders_resume_at: resumeIso, orders_email: s.orders_email?.trim() || null, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
       cash_enabled: s.cash_enabled,
       card_payments_enabled: s.card_payments_enabled,
       delivery_fee_cents: parsePrice(fee) ?? 0,
@@ -66,6 +66,9 @@ export default function AdminSettings() {
           ? `L'app mostra "${ordersPausedText({ orders_resume_at: romeInputToIso(resume) ?? null })}" e blocca gli ordini fino ad allora; poi riapre da sola.`
           : 'Nessuna pausa: si può ordinare normalmente. Svuota il campo e salva per riaprire subito.'}
       </Muted>
+
+      <Field label="Email per i nuovi ordini" value={s.orders_email ?? ''} onChangeText={(v) => set('orders_email', v)} autoCapitalize="none" keyboardType="email-address" placeholder="Es. cordulslodi@gmail.com" />
+      <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Qui arriva l&apos;email di ogni nuovo ordine con il pulsante &quot;In preparazione&quot;. Più indirizzi: separali con una virgola.</Muted>
 
       <Subtitle>Negozio</Subtitle>
       <Field label="Nome" value={s.store_name} onChangeText={(v) => set('store_name', v)} />

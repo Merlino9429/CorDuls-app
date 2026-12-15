@@ -90,6 +90,7 @@ export interface StoreSettings {
   opening_hours: string | null;
   accepting_orders: boolean;
   orders_resume_at: string | null;
+  orders_email: string | null;
   pickup_enabled: boolean;
   delivery_enabled: boolean;
   delivery_fee_cents: number;
