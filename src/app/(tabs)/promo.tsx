@@ -4,17 +4,19 @@ import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Badge, Card, Empty, Loading, Muted, Screen } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { formatPrice, promoLabel } from '@/lib/format';
+import { useAuth } from '@/lib/auth';
+import { formatPrice, promoLabel, visiblePromos } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Promotion } from '@/lib/types';
 
 export default function PromoScreen() {
   const [promos, setPromos] = useState<Promotion[] | null>(null);
+  const uid = useAuth().session?.user.id;
 
   useFocusEffect(useCallback(() => {
     supabase.from('promotions').select('*').eq('active', true).eq('show_in_app', true).order('sort_order')
-      .then(({ data }) => setPromos((data as Promotion[]) ?? []));
-  }, []));
+      .then(({ data }) => setPromos(visiblePromos((data as Promotion[]) ?? [], uid)));
+  }, [uid]));
 
   if (!promos) return <Loading />;
   if (promos.length === 0) return <Empty emoji="🎁" text="Nessuna promozione attiva al momento. Attiva le notifiche per non perdere le prossime!" />;

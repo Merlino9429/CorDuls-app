@@ -88,3 +88,7 @@ export function romeInputToIso(input: string): string | null | undefined {
   const iso = new Date(guess - offset);
   return Number.isNaN(iso.getTime()) ? undefined : iso.toISOString();
 }
+
+/** Promo da mostrare a questo utente: quelle per tutti e quelle riservate a lui (anche per l'admin, che via RLS le vede tutte). */
+export const visiblePromos = <P extends { user_id?: string | null }>(list: P[], uid: string | undefined) =>
+  list.filter((p) => !p.user_id || p.user_id === uid);

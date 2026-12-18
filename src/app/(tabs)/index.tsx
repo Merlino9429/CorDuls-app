@@ -4,7 +4,8 @@ import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View
 import { Card, Empty, Loading, Muted, Thumb } from '@/components/ui';
 import { WebAppBanner } from '@/components/WebAppBanner';
 import { Colors, Radius, Spacing } from '@/constants/theme';
-import { formatPrice, ordersPausedText } from '@/lib/format';
+import { useAuth } from '@/lib/auth';
+import { formatPrice, ordersPausedText, visiblePromos } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Category, Combo, Product, Promotion, StoreSettings } from '@/lib/types';
 
@@ -22,6 +23,7 @@ export default function MenuScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  const uid = useAuth().session?.user.id;
   const load = useCallback(async () => {
     const [c, p, co, pr, s] = await Promise.all([
       supabase.from('categories').select('*').eq('active', true).order('sort_order'),
@@ -33,10 +35,10 @@ export default function MenuScreen() {
     setCategories((c.data as Category[]) ?? []);
     setProducts((p.data as Product[]) ?? []);
     setCombos((co.data as Combo[]) ?? []);
-    setPromos((pr.data as Promotion[]) ?? []);
+    setPromos(visiblePromos((pr.data as Promotion[]) ?? [], uid));
     setSettings((s.data as StoreSettings) ?? null);
     setLoading(false);
-  }, []);
+  }, [uid]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
