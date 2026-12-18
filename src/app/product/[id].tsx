@@ -117,8 +117,13 @@ export default function ProductScreen() {
                   <View style={{ width: 24, height: 24, borderRadius: g.max_select === 1 ? 12 : 7, borderWidth: 2, borderColor: on ? Colors.primary : Colors.border, backgroundColor: on ? Colors.primary : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                     {on ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text> : null}
                   </View>
-                  <Text style={{ flex: 1, fontSize: 16, color: Colors.text }}>{o.name}</Text>
-                  <Text style={{ fontSize: 15, color: o.price_cents ? Colors.text : Colors.textMuted }}>{o.price_cents ? `+ ${formatPrice(o.price_cents)}` : g.price_cents ? 'inclusa' : 'gratis'}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 16, color: Colors.text, fontWeight: o.description ? '700' : '400' }}>{o.name}</Text>
+                    {o.description ? <Muted style={{ marginTop: 2 }}>{o.description}</Muted> : null}
+                  </View>
+                  {o.price_cents ? <Text style={{ fontSize: 15, color: Colors.text }}>+ {formatPrice(o.price_cents)}</Text>
+                    : g.min_select > 0 && !g.price_cents ? null
+                    : <Text style={{ fontSize: 15, color: Colors.textMuted }}>{g.price_cents ? 'inclusa' : 'gratis'}</Text>}
                 </Pressable>
               );
             })}

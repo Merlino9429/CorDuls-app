@@ -180,6 +180,7 @@ export interface ModifierOption {
   id: string;
   group_id: string;
   name: string;
+  description?: string | null;
   price_cents: number;
   available: boolean;
   sort_order: number;

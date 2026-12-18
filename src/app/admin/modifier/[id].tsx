@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase';
 import type { ModifierGroup, ModifierOption, Product } from '@/lib/types';
 
 type Rule = 'free' | 'max1' | 'req1';
-type DraftOption = { id?: string; name: string; price: string; available: boolean };
+type DraftOption = { id?: string; name: string; description: string; price: string; available: boolean };
 
 export default function EditModifierGroup() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -21,7 +21,7 @@ export default function EditModifierGroup() {
   const [active, setActive] = useState(true);
   const [groupPrice, setGroupPrice] = useState('');
   const [maxCustom, setMaxCustom] = useState('');
-  const [options, setOptions] = useState<DraftOption[]>([{ name: '', price: '', available: true }]);
+  const [options, setOptions] = useState<DraftOption[]>([{ name: '', description: '', price: '', available: true }]);
   const [removed, setRemoved] = useState<string[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [linked, setLinked] = useState<string[]>([]);
@@ -42,7 +42,7 @@ export default function EditModifierGroup() {
         setRule(g.min_select >= 1 ? 'req1' : g.max_select === 1 ? 'max1' : 'free');
         setMaxCustom(g.max_select && g.max_select > 1 ? String(g.max_select) : '');
         const opts = [...(g.modifier_options ?? [])].sort((a, b) => a.sort_order - b.sort_order);
-        setOptions(opts.length ? opts.map((o: ModifierOption) => ({ id: o.id, name: o.name, price: centsToInput(o.price_cents), available: o.available })) : [{ name: '', price: '', available: true }]);
+        setOptions(opts.length ? opts.map((o: ModifierOption) => ({ id: o.id, name: o.name, description: o.description ?? '', price: centsToInput(o.price_cents), available: o.available })) : [{ name: '', description: '', price: '', available: true }]);
         setLinked(g.product_modifier_groups.map((l) => l.product_id));
       }
       setLoaded(true);
@@ -80,7 +80,7 @@ export default function EditModifierGroup() {
       }
       if (removed.length) await supabase.from('modifier_options').delete().in('id', removed);
       for (const [i, o] of clean.entries()) {
-        const data = { group_id: groupId, name: o.name.trim(), price_cents: parsePrice(o.price) ?? 0, available: o.available, sort_order: i + 1 };
+        const data = { group_id: groupId, name: o.name.trim(), price_cents: parsePrice(o.price) ?? 0, description: o.description.trim() || null, available: o.available, sort_order: i + 1 };
         const { error } = o.id
           ? await supabase.from('modifier_options').update(data).eq('id', o.id)
           : await supabase.from('modifier_options').insert(data);
@@ -127,13 +127,14 @@ export default function EditModifierGroup() {
             <TextInput value={o.price} onChangeText={(t) => setOpt(i, { price: t })} placeholder="€ 0,00" placeholderTextColor={Colors.textMuted} keyboardType="decimal-pad" style={[styles.input, { width: 90, paddingVertical: 8 }]} />
             <Pressable onPress={() => removeOpt(i)} hitSlop={8}><Text style={{ color: Colors.danger, fontSize: 18 }}>✕</Text></Pressable>
           </Row>
+          <TextInput value={o.description} onChangeText={(t) => setOpt(i, { description: t })} placeholder="Descrizione / ingredienti (facoltativa)" placeholderTextColor={Colors.textMuted} multiline style={[styles.input, { paddingVertical: 8, marginTop: 6, marginBottom: 0 }]} />
           <Row style={{ marginTop: 6, justifyContent: 'space-between' }}>
             <Muted>{o.available ? 'Disponibile' : 'Esaurita'}</Muted>
             <Pressable onPress={() => setOpt(i, { available: !o.available })}><Text style={{ color: Colors.primary, fontWeight: '600' }}>{o.available ? 'Segna esaurita' : 'Rendi disponibile'}</Text></Pressable>
           </Row>
         </Card>
       ))}
-      <Button title="+ Aggiungi opzione" variant="secondary" onPress={() => setOptions((p) => [...p, { name: '', price: '', available: true }])} />
+      <Button title="+ Aggiungi opzione" variant="secondary" onPress={() => setOptions((p) => [...p, { name: '', description: '', price: '', available: true }])} />
       <Muted style={{ marginTop: Spacing.sm }}>
         {parsePrice(groupPrice) ? `Il cliente paga ${groupPrice} € in tutto per questo gruppo; qui metti un prezzo solo se un'opzione costa qualcosa in più.` : 'Prezzo vuoto o 0 = gratis.'}
       </Muted>
