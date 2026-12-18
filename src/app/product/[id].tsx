@@ -98,7 +98,7 @@ export default function ProductScreen() {
 
       {groups.map((g) => {
         const rule = g.min_select > 0
-          ? (g.max_select === 1 ? 'Obbligatorio · scegline 1' : `Obbligatorio · almeno ${g.min_select}`)
+          ? (g.max_select === 1 ? 'Obbligatorio · scegline 1' : g.max_select ? `Obbligatorio · da ${g.min_select} a ${g.max_select}` : `Obbligatorio · almeno ${g.min_select}`)
           : (g.max_select === 1 ? 'Facoltativo · massimo 1' : g.max_select ? `Facoltativo · fino a ${g.max_select}` : 'Facoltativo');
         return (
           <Card key={g.id}>
