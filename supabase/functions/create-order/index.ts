@@ -1,6 +1,8 @@
 // Crea un ordine. I prezzi vengono SEMPRE ricalcolati qui dal database:
 // il client invia solo id e quantità.
 import { admin, env, requireUser } from '../_shared/clients.ts';
+import type { User } from 'npm:@supabase/supabase-js@2';
+import { guestOrderToken } from '../_shared/orderEmail.ts';
 import { handler, HttpError, json } from '../_shared/http.ts';
 import { notifyCustomer, notifyNewOrder } from '../_shared/orders.ts';
 import { createCheckout } from '../_shared/sumup.ts';
@@ -33,6 +35,8 @@ interface Body {
   reward_id?: string | null;
   /** codice del locale partner (programma Collab) */
   partner_code?: string;
+  /** modalità bar: ordine dal QR del locale, anche senza account, consegnato al locale */
+  guest_bar?: boolean;
   /** 'web' per la web app: dopo il pagamento si torna sul sito invece che nell'app */
   client?: 'web' | 'native';
 }
@@ -40,8 +44,26 @@ interface Body {
 const clean = (s: unknown, max = 500) => (typeof s === 'string' ? s.trim().slice(0, max) : '');
 
 Deno.serve(handler(async (req) => {
-  const user = await requireUser(req);
   const body = (await req.json()) as Body;
+
+  // ---- modalità bar (QR di un locale Collab): niente registrazione, consegna gratis al locale, solo carta ----
+  let bar: { id: string; code: string; commission_rate: number; name: string; address: string; phone: string | null } | null = null;
+  if (body.guest_bar) {
+    const code = clean(body.partner_code, 20).toUpperCase();
+    const { data: pr } = code
+      ? await admin.from('partners').select('id, code, name, address, phone, commission_rate, active, guest_orders').eq('code', code).maybeSingle()
+      : { data: null };
+    if (!pr || !pr.active || !pr.guest_orders || !pr.address) throw new HttpError('Questo locale non accetta ordini dal QR');
+    bar = { id: pr.id, code: pr.code, commission_rate: Number(pr.commission_rate), name: pr.name, address: pr.address, phone: pr.phone ?? null };
+    body.fulfillment = 'delivery';
+    body.payment_method = 'sumup';
+    body.address = `${pr.name}, ${pr.address}`;
+    body.phone = clean(body.phone, 40) || pr.phone || '-';
+    body.reward_id = null;
+  }
+  // senza account solo in modalità bar; se il cliente ha fatto l'accesso l'ordine resta suo (punti, storico)
+  let user: User | null = null;
+  try { user = await requireUser(req); } catch (e) { if (!bar) throw e; }
 
   // ---- validazione input ----
   if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) {
@@ -62,7 +84,7 @@ Deno.serve(handler(async (req) => {
   const customerName = clean(body.customer_name, 120);
   const phone = clean(body.phone, 40);
   const address = clean(body.address, 300);
-  if (!customerName || !phone) throw new HttpError('Inserisci nome e telefono');
+  if (!customerName || !phone) throw new HttpError(bar ? 'Inserisci il tuo nome' : 'Inserisci nome e telefono');
   if (!address) throw new HttpError('Inserisci il tuo indirizzo');
 
   let scheduledFor: string | null = null;
@@ -83,7 +105,7 @@ Deno.serve(handler(async (req) => {
     throw new HttpError(`Gli ordini riprenderanno ${when}`);
   }
   if (body.fulfillment === 'pickup' && !settings.pickup_enabled) throw new HttpError('Il ritiro non è disponibile');
-  if (body.fulfillment === 'delivery' && !settings.delivery_enabled) throw new HttpError('La consegna non è disponibile');
+  if (body.fulfillment === 'delivery' && !bar && !settings.delivery_enabled) throw new HttpError('La consegna non è disponibile');
   if (body.payment_method === 'cash' && !settings.cash_enabled) throw new HttpError('Il pagamento alla consegna non è disponibile');
   if (body.payment_method === 'sumup' && !settings.card_payments_enabled) throw new HttpError('Il pagamento con carta non è ancora attivo');
 
@@ -247,12 +269,12 @@ Deno.serve(handler(async (req) => {
     .or(`ends_at.is.null,ends_at.gte.${now}`);
   promoQuery = promoCode ? promoQuery.eq('code', promoCode) : promoQuery.is('code', null);
   // promo personali: solo per il cliente a cui sono riservate
-  promoQuery = promoQuery.or(`user_id.is.null,user_id.eq.${user.id}`);
+  promoQuery = user ? promoQuery.or(`user_id.is.null,user_id.eq.${user.id}`) : promoQuery.is('user_id', null);
   const { data: found } = await promoQuery;
   // promo "una sola volta": escluse se il cliente le ha già usate in un ordine valido
   let promos = found ?? [];
   const once = promos.filter((p) => p.single_use).map((p) => p.id);
-  if (once.length) {
+  if (once.length && user) {
     const { data: used } = await admin.from('orders').select('promotion_id').eq('user_id', user.id).in('promotion_id', once)
       .not('status', 'in', '(pending_payment,payment_failed,cancelled)');
     const usedIds = new Set((used ?? []).map((o) => o.promotion_id));
@@ -277,7 +299,7 @@ Deno.serve(handler(async (req) => {
 
   // ---- consegna ----
   let deliveryFee = 0;
-  if (body.fulfillment === 'delivery') {
+  if (body.fulfillment === 'delivery' && !bar) {
     if (subtotal < settings.delivery_min_order_cents) {
       throw new HttpError(`Ordine minimo per la consegna: € ${(settings.delivery_min_order_cents / 100).toFixed(2)}`);
     }
@@ -288,7 +310,7 @@ Deno.serve(handler(async (req) => {
   // ---- tessera punti: premio scelto dal cliente ----
   let reward: { id: string; title: string; points_cost: number; discount_cents: number } | null = null;
   let rewardDiscount = 0;
-  if (body.reward_id) {
+  if (body.reward_id && user) {
     if (!settings.loyalty_enabled) throw new HttpError('La tessera punti non è attiva');
     const { data: r } = await admin.from('loyalty_rewards').select('id,title,points_cost,discount_cents,active')
       .eq('id', body.reward_id).maybeSingle();
@@ -304,7 +326,9 @@ Deno.serve(handler(async (req) => {
   // ---- programma Collab: il locale matura una commissione sui prodotti (esclusa la consegna) ----
   let partner: { id: string; code: string; commission_rate: number } | null = null;
   const partnerCode = clean(body.partner_code, 20).toUpperCase();
-  if (partnerCode) {
+  if (bar) {
+    partner = { id: bar.id, code: bar.code, commission_rate: bar.commission_rate };
+  } else if (partnerCode) {
     const { data: pr } = await admin.from('partners').select('id, code, commission_rate, active').eq('code', partnerCode).maybeSingle();
     if (!pr || !pr.active) throw new HttpError('Codice collab non valido');
     partner = { id: pr.id, code: pr.code, commission_rate: Number(pr.commission_rate) };
@@ -314,7 +338,7 @@ Deno.serve(handler(async (req) => {
 
   // ---- salvataggio ----
   const { data: order, error: orderErr } = await admin.from('orders').insert({
-    user_id: user.id,
+    user_id: user?.id ?? null,
     status: body.payment_method === 'cash' ? 'received' : 'pending_payment',
     fulfillment: body.fulfillment,
     payment_method: body.payment_method,
@@ -347,7 +371,7 @@ Deno.serve(handler(async (req) => {
   }
 
   // scala subito i punti del premio (restituiti se l'ordine viene annullato o non pagato)
-  if (reward) {
+  if (reward && user) {
     const { error: txErr } = await admin.from('loyalty_transactions').insert({
       user_id: user.id, points: -reward.points_cost, reason: 'redeem', order_id: order.id, note: reward.title,
     });
@@ -358,9 +382,12 @@ Deno.serve(handler(async (req) => {
   }
 
   // aggiorna i dati del profilo per i prossimi ordini
-  await admin.from('profiles').update({
-    full_name: customerName, phone, ...(address ? { address } : {}),
-  }).eq('id', user.id);
+  // (in modalità bar l'indirizzo è quello del locale: non lo salviamo nel profilo)
+  if (user) {
+    await admin.from('profiles').update({
+      full_name: customerName, ...(bar ? {} : { phone, ...(address ? { address } : {}) }),
+    }).eq('id', user.id);
+  }
 
   if (body.payment_method === 'cash') {
     await Promise.all([notifyNewOrder(order), notifyCustomer(order, 'received')]);
@@ -375,11 +402,14 @@ Deno.serve(handler(async (req) => {
       amountCents: total,
       description: `Cor Duls - Ordine #${order.number}`,
       webhookUrl: `${fnBase}/sumup-webhook`,
-      redirectUrl: `${fnBase}/payment-return?order=${order.id}${body.client === 'web' ? '&web=1' : ''}`,
+      redirectUrl: `${fnBase}/payment-return?order=${order.id}${body.client === 'web' || !user ? '&web=1' : ''}`,
     });
     await admin.from('orders').update({ sumup_checkout_id: checkout.id }).eq('id', order.id);
     if (!checkout.hosted_checkout_url) throw new Error('hosted_checkout_url mancante');
-    return json({ order_id: order.id, checkout_url: checkout.hosted_checkout_url });
+    return json({
+      order_id: order.id, checkout_url: checkout.hosted_checkout_url,
+      ...(user ? {} : { guest_token: await guestOrderToken(order.id) }),
+    });
   } catch (e) {
     console.error(e);
     await admin.from('orders').update({ status: 'payment_failed' }).eq('id', order.id);

@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { Button, Card, Empty, Muted, QuantityStepper, Row, Screen, Thumb } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
+import { useGuestBar } from '@/lib/guestBar';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { useAutoCombos } from '@/lib/useAutoCombos';
@@ -10,6 +11,8 @@ import { useAutoCombos } from '@/lib/useAutoCombos';
 export default function CartScreen() {
   const { lines, subtotal, setQuantity, clear } = useCart();
   const { session } = useAuth();
+  const { bar } = useGuestBar();
+  const canOrder = !!session || !!bar;
   const { matches, saving, describe } = useAutoCombos(lines);
 
   if (lines.length === 0) {
@@ -73,8 +76,8 @@ export default function CartScreen() {
       </Card>
 
       <Button
-        title={session ? 'Procedi all\'ordine' : 'Accedi per ordinare'}
-        onPress={() => router.push(session ? '/checkout' : '/login')}
+        title={canOrder ? 'Procedi all\'ordine' : 'Accedi per ordinare'}
+        onPress={() => router.push(canOrder ? '/checkout' : '/login')}
       />
       <Button title="Svuota carrello" variant="ghost" onPress={clear} style={{ marginTop: Spacing.sm }} />
     </Screen>

@@ -19,18 +19,26 @@ async function hmacKey() {
 }
 const b64url = (buf: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** Token per le azioni rapide su un ordine (non scade: vale solo per quell'ordine). */
-export async function orderActionToken(orderId: string) {
-  return b64url(await crypto.subtle.sign('HMAC', await hmacKey(), new TextEncoder().encode(`order-action:${orderId}`)));
+async function sign(purpose: string, orderId: string) {
+  return b64url(await crypto.subtle.sign('HMAC', await hmacKey(), new TextEncoder().encode(`${purpose}:${orderId}`)));
 }
-
-export async function verifyOrderActionToken(orderId: string, token: string) {
-  const expected = await orderActionToken(orderId);
+async function verify(purpose: string, orderId: string, token: string) {
+  const expected = await sign(purpose, orderId);
   if (expected.length !== token.length) return false;
   let diff = 0;
   for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ token.charCodeAt(i);
   return diff === 0;
 }
+
+/** Token per le azioni rapide su un ordine (non scade: vale solo per quell'ordine). */
+export const orderActionToken = (orderId: string) => sign('order-action', orderId);
+export const verifyOrderActionToken = (orderId: string, token: string) => verify('order-action', orderId, token);
+
+/** Token del cliente senza account (modalità bar): permette solo di vedere lo stato del proprio ordine. */
+export const guestOrderToken = (orderId: string) => sign('guest-order', orderId);
+export const verifyGuestOrderToken = (orderId: string, token: string) => verify('guest-order', orderId, token);
+export const guestOrderLink = async (orderId: string) =>
+  `${SITE}/ordine-bar?o=${orderId}&t=${await guestOrderToken(orderId)}`;
 
 export const quickLink = async (orderId: string) =>
   `${SITE}/ordine-rapido?o=${orderId}&t=${await orderActionToken(orderId)}`;

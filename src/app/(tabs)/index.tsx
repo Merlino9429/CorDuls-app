@@ -5,6 +5,7 @@ import { Card, Empty, Loading, Muted, Thumb } from '@/components/ui';
 import { WebAppBanner } from '@/components/WebAppBanner';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
+import { useGuestBar } from '@/lib/guestBar';
 import { formatPrice, ordersPausedText, visiblePromos } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Category, Combo, Product, Promotion, StoreSettings } from '@/lib/types';
@@ -24,6 +25,7 @@ export default function MenuScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const uid = useAuth().session?.user.id;
+  const { bar, exit } = useGuestBar();
   const load = useCallback(async () => {
     const [c, p, co, pr, s] = await Promise.all([
       supabase.from('categories').select('*').eq('active', true).order('sort_order'),
@@ -66,7 +68,17 @@ export default function MenuScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}
       ListHeaderComponent={
         <View>
-          <WebAppBanner />
+          {bar ? (
+            <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
+              <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>☕ Ordina da {bar.name}</Text>
+              <Muted>Scegli, paga con carta e te lo portiamo noi al bar ({bar.address}). Consegna gratuita, nessuna registrazione.</Muted>
+              {!uid ? (
+                <Pressable onPress={exit} style={{ marginTop: Spacing.sm }}>
+                  <Text style={{ color: Colors.primary, fontWeight: '700' }}>Non sei al bar? Accedi o registrati →</Text>
+                </Pressable>
+              ) : null}
+            </Card>
+          ) : <WebAppBanner />}
           {settings && settings.accepting_orders && ordersPausedText(settings) ? (
             <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
               <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>🗓️ {ordersPausedText(settings)}</Text>

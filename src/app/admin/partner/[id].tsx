@@ -28,6 +28,7 @@ export default function EditPartner() {
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [active, setActive] = useState(true);
+  const [guestOrders, setGuestOrders] = useState(false);
   const [months, setMonths] = useState<MonthStats[]>([]);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
@@ -37,7 +38,7 @@ export default function EditPartner() {
     const p = data as Partner;
     if (p) {
       setPartner(p); setName(p.name); setCode(p.code); setRate(String(Number(p.commission_rate)));
-      setEmail(p.email ?? ''); setAddress(p.address ?? ''); setPhone(p.phone ?? ''); setActive(p.active);
+      setEmail(p.email ?? ''); setAddress(p.address ?? ''); setPhone(p.phone ?? ''); setActive(p.active); setGuestOrders(!!p.guest_orders);
       const { byPartner } = await loadPartnerStats([p.id]);
       setMonths(byPartner(p.id));
     }
@@ -57,6 +58,7 @@ export default function EditPartner() {
     if (!name.trim()) { showAlert('Attenzione', 'Inserisci il nome del locale.'); return; }
     if (!/^[A-Z0-9-]{3,20}$/.test(c)) { showAlert('Codice non valido', 'Da 3 a 20 caratteri: lettere, numeri e trattino (es. BARCENTRALE).'); return; }
     if (!(r >= 0 && r <= 100)) { showAlert('Attenzione', 'Commissione tra 0 e 100%.'); return; }
+    if (guestOrders && !address.trim()) { showAlert('Attenzione', 'Per gli ordini dal QR serve l\'indirizzo del locale (dove consegniamo).'); return; }
     setSaving(true);
     try {
       // collega l'account se esiste già un cliente registrato con quell'email
@@ -67,7 +69,7 @@ export default function EditPartner() {
         userId = prof?.id ?? null;
       }
       if (!mail) userId = null;
-      const row = { name: name.trim(), code: c, commission_rate: r, email: mail || null, user_id: userId, address: address.trim() || null, phone: phone.trim() || null, active };
+      const row = { name: name.trim(), code: c, commission_rate: r, email: mail || null, user_id: userId, address: address.trim() || null, phone: phone.trim() || null, active, guest_orders: guestOrders };
       const { data: savedRow, error } = isNew
         ? await supabase.from('partners').insert(row).select('id').single()
         : await supabase.from('partners').update(row).eq('id', id).select('id').single();
@@ -142,6 +144,12 @@ export default function EditPartner() {
       ) : null}
       <Field label="Indirizzo" value={address} onChangeText={setAddress} />
       <Field label="Telefono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+      <ToggleRow
+        label="Ordini dal QR senza registrazione"
+        hint="Chi scansiona il QR ordina scrivendo solo il nome, paga con carta e riceve la consegna gratis a questo indirizzo"
+        value={guestOrders}
+        onChange={setGuestOrders}
+      />
       <ToggleRow label="Attivo" hint="Se spento, il codice non è accettato negli ordini" value={active} onChange={setActive} />
       <Button title="Salva" onPress={save} loading={saving} style={{ marginTop: Spacing.md }} />
 

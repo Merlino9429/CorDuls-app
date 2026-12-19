@@ -14,9 +14,9 @@ export const STATUS_MESSAGES: Record<string, { title: string; body: string }> = 
   payment_failed: { title: 'Pagamento non riuscito', body: 'Il pagamento dell\'ordine #{n} non è andato a buon fine.' },
 };
 
-export async function notifyCustomer(order: { id: string; number: number; user_id: string }, status: string) {
+export async function notifyCustomer(order: { id: string; number: number; user_id: string | null }, status: string) {
   const msg = STATUS_MESSAGES[status];
-  if (!msg) return;
+  if (!msg || !order.user_id) return; // ordini senza account: niente push al cliente
   await sendToUsers([order.user_id], {
     title: msg.title,
     body: msg.body.replace('{n}', String(order.number)),

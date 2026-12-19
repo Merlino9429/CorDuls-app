@@ -16,6 +16,7 @@ import { useAutoCombos } from '@/lib/useAutoCombos';
 import { getSavedCollabCode, normalizeCollabCode, saveCollabCode } from '@/lib/collab';
 import { useLoyalty } from '@/lib/loyalty';
 import { showAlert } from '@/lib/alert';
+import { getGuestName, saveGuestName, useGuestBar } from '@/lib/guestBar';
 
 type Fulfillment = 'pickup' | 'delivery';
 type Payment = 'sumup' | 'cash';
@@ -49,6 +50,12 @@ export default function CheckoutScreen() {
   const { balance, rewards } = useLoyalty(session?.user.id);
   const [submitting, setSubmitting] = useState(false);
   const [gift, setGift] = useState<Promotion | null>(null);
+  const { bar } = useGuestBar();
+
+  // modalità bar senza account: ricordiamo il nome per il prossimo ordine
+  useEffect(() => {
+    if (bar && !session) getGuestName().then((n) => { if (n) setName(n); });
+  }, [bar, session]);
 
   // promo personale (es. sconto regalato dal negozio): applicata in automatico se non si usa un codice
   useEffect(() => {
@@ -78,8 +85,8 @@ export default function CheckoutScreen() {
   }, []);
 
   useEffect(() => {
-    if (!session) router.replace('/login');
-  }, [session]);
+    if (!session && !bar) router.replace('/login');
+  }, [session, bar]);
 
   useEffect(() => { getSavedCollabCode().then((c) => { if (c) setCollab(c); }); }, []);
 
@@ -145,6 +152,40 @@ export default function CheckoutScreen() {
     }
   };
 
+  // ---- modalità bar: consegna gratuita al locale, pagamento con carta, solo il nome ----
+  const submitBar = async () => {
+    if (!bar) return;
+    if (!name.trim()) { showAlert('Attenzione', 'Scrivi il tuo nome, così sappiamo a chi portarlo.'); return; }
+    setSubmitting(true);
+    try {
+      const res = await callFunction<{ order_id: string; checkout_url?: string; guest_token?: string }>('create-order', {
+        items: lines.map((l) => ({ type: l.type, id: l.id, quantity: l.quantity, notes: l.notes, options: l.type === 'product' ? l.options?.map((o) => o.id) : undefined, slots: l.slots })),
+        guest_bar: true,
+        partner_code: bar.code,
+        fulfillment: 'delivery',
+        payment_method: 'sumup',
+        customer_name: name.trim(),
+        phone: '',
+        notes,
+        client: Platform.OS === 'web' ? 'web' : 'native',
+      });
+      if (!session) await saveGuestName(name);
+      await AsyncStorage.setItem(PENDING_PAYMENT_KEY, res.order_id);
+      if (!res.checkout_url) throw new Error('Pagamento non disponibile. Riprova.');
+      if (Platform.OS === 'web') {
+        // SumUp al termine riporta su /ordine-bar (senza account) o /order/<id>
+        window.location.assign(res.checkout_url);
+        return;
+      }
+      await WebBrowser.openAuthSessionAsync(res.checkout_url, Linking.createURL('/'));
+      router.replace(res.guest_token ? `/ordine-bar?o=${res.order_id}&t=${res.guest_token}` : `/order/${res.order_id}`);
+    } catch (e) {
+      showAlert('Ordine non inviato', (e as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const paused = ordersPausedText(settings);
   if (paused) {
     return (
@@ -162,6 +203,44 @@ export default function CheckoutScreen() {
       <Screen>
         <Card><Text style={{ fontWeight: '700', color: Colors.warning }}>Al momento non accettiamo ordini.</Text>
           {settings.opening_hours ? <Muted>{settings.opening_hours}</Muted> : null}</Card>
+      </Screen>
+    );
+  }
+
+  if (bar) {
+    return (
+      <Screen>
+        <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
+          <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>☕ Te lo portiamo da {bar.name}</Text>
+          <Muted>{bar.address} · consegna gratuita</Muted>
+        </Card>
+
+        <Subtitle>Come ti chiami?</Subtitle>
+        <Field label="Nome *" value={name} onChangeText={setName} placeholder="Es. Giulia" autoComplete="given-name" maxLength={60} />
+        <Field label="Note (facoltative)" value={notes} onChangeText={setNotes} placeholder="Es. tavolo all'aperto" multiline maxLength={300} />
+
+        <Card>
+          {comboSaving > 0 ? (
+            <Row style={{ justifyContent: 'space-between' }}><Muted>Risparmio combo</Muted><Text style={{ color: Colors.success }}>-{formatPrice(comboSaving)}</Text></Row>
+          ) : null}
+          <Row style={{ justifyContent: 'space-between', marginTop: comboSaving > 0 ? 4 : 0 }}><Muted>Subtotale</Muted><Text style={{ color: Colors.text }}>{formatPrice(subtotal)}</Text></Row>
+          <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>Consegna al bar</Muted><Text style={{ color: Colors.success }}>Gratis</Text></Row>
+          <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
+            <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>Totale</Text>
+            <Text style={{ fontWeight: '800', fontSize: 18, color: Colors.primary }}>{formatPrice(subtotal)}</Text>
+          </Row>
+        </Card>
+
+        {!settings.card_payments_enabled
+          ? <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>Il pagamento con carta non è attivo al momento.</Muted>
+          : null}
+        <Button
+          title="💳 Paga con carta"
+          onPress={submitBar}
+          loading={submitting}
+          disabled={lines.length === 0 || !settings.card_payments_enabled}
+        />
+        <Muted style={{ marginTop: Spacing.sm, textAlign: 'center' }}>Pagamento sicuro con SumUp (carta, Apple Pay, Google Pay).</Muted>
       </Screen>
     );
   }

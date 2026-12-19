@@ -208,6 +208,8 @@ export interface Partner {
   address: string | null;
   phone: string | null;
   active: boolean;
+  /** modalità bar: ordini dal QR senza registrazione, consegnati al locale */
+  guest_orders: boolean;
   welcome_sent_at: string | null;
   created_at: string;
 }
