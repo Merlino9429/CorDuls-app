@@ -93,6 +93,7 @@ export async function emailNewOrder(orderId: string) {
       ${row('Cliente', esc(o.customer_name))}
       ${row('Telefono', `<a href="tel:${esc(o.phone)}" style="color:#A9458F">${esc(o.phone)}</a>`)}
       ${o.address ? row(delivery ? 'Consegna a' : 'Indirizzo', `<a href="${esc(navigationUrl(o.address))}" style="color:#A9458F">📍 ${esc(o.address)}</a>`) : ''}
+      ${delivery && !o.partner_code ? row('Distanza', o.delivery_distance_m != null ? `${(o.delivery_distance_m / 1000).toFixed(1).replace('.', ',')} km in linea d'aria` : '⚠️ non verificata (indirizzo non trovato sulla mappa)') : ''}
       ${o.notes ? row('Note', esc(o.notes)) : ''}
       ${o.discount_cents || o.reward_discount_cents ? row('Sconti', `-${eur(o.discount_cents + o.reward_discount_cents)}`) : ''}
       ${o.partner_code ? row('Collab', esc(o.partner_code)) : ''}

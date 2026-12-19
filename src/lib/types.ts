@@ -91,6 +91,9 @@ export interface StoreSettings {
   accepting_orders: boolean;
   orders_resume_at: string | null;
   orders_email: string | null;
+  delivery_max_km: number | null;
+  store_lat: number | null;
+  store_lng: number | null;
   pickup_enabled: boolean;
   delivery_enabled: boolean;
   delivery_fee_cents: number;
@@ -172,6 +175,7 @@ export interface Order {
   scheduled_for: string | null;
   notes: string | null;
   receipt_done_at?: string | null;
+  delivery_distance_m?: number | null;
   created_at: string;
   order_items?: OrderItem[];
 }

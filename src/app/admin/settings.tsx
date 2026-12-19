@@ -3,6 +3,7 @@ import { Button, Field, Loading, Muted, Screen, Subtitle, ToggleRow } from '@/co
 import { Spacing } from '@/constants/theme';
 import { centsToInput, isoToRomeInput, ordersPausedText, parsePrice, romeInputToIso } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
+import { geocodeAddress } from '@/lib/geo';
 import type { StoreSettings } from '@/lib/types';
 import { showAlert } from '@/lib/alert';
 
@@ -16,6 +17,8 @@ export default function AdminSettings() {
   const [welcome, setWelcome] = useState('');
   const [saving, setSaving] = useState(false);
   const [resume, setResume] = useState('');
+  const [maxKm, setMaxKm] = useState('');
+  const [origAddress, setOrigAddress] = useState<string | null>(null);
 
   useEffect(() => {
     supabase.from('store_settings').select('*').eq('id', 1).single().then(({ data }) => {
@@ -29,6 +32,8 @@ export default function AdminSettings() {
         setPerEuro(String(st.points_per_euro ?? 1));
         setWelcome(String(st.loyalty_welcome_points ?? 0));
         setResume(isoToRomeInput(st.orders_resume_at));
+        setMaxKm(st.delivery_max_km != null ? String(st.delivery_max_km).replace('.', ',') : '');
+        setOrigAddress(st.address);
       }
     });
   }, []);
@@ -39,7 +44,16 @@ export default function AdminSettings() {
   const save = async () => {
     const resumeIso = romeInputToIso(resume);
     if (resumeIso === undefined) { showAlert('Data non valida', 'Scrivi la data così: 19/12/2026 17:30'); return; }
+    const km = maxKm.trim() ? Number(maxKm.replace(',', '.')) : null;
+    if (km !== null && !(km > 0)) { showAlert('Raggio non valido', 'Scrivi i km (es. 10) oppure lascia vuoto per nessun limite.'); return; }
     setSaving(true);
+    // indirizzo del negozio cambiato: ricalcoliamo le coordinate (servono per il raggio di consegna)
+    let coords: { store_lat: number | null; store_lng: number | null } | Record<string, never> = {};
+    if (s.address !== origAddress) {
+      const pt = s.address?.trim() ? await geocodeAddress(s.address) : null;
+      coords = { store_lat: pt?.lat ?? null, store_lng: pt?.lng ?? null };
+      if (!pt && km) showAlert('Attenzione', 'Non trovo l\'indirizzo del negozio sulla mappa: il raggio di consegna non verrà controllato finché non lo correggi (via, numero, città).');
+    }
     const { error } = await supabase.from('store_settings').update({
       store_name: s.store_name, address: s.address, phone: s.phone, opening_hours: s.opening_hours,
       accepting_orders: s.accepting_orders, orders_resume_at: resumeIso, orders_email: s.orders_email?.trim() || null, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
@@ -52,7 +66,11 @@ export default function AdminSettings() {
       loyalty_enabled: s.loyalty_enabled,
       points_per_euro: Math.max(0, parseInt(perEuro, 10) || 0),
       loyalty_welcome_points: Math.max(0, parseInt(welcome, 10) || 0),
+      delivery_max_km: km,
+      // indirizzo cambiato: le coordinate del negozio vengono ricalcolate al prossimo ordine
+      ...coords,
     }).eq('id', 1);
+    if (!error) setOrigAddress(s.address);
     setSaving(false);
     showAlert(error ? 'Errore' : 'Salvato', error ? error.message : 'Impostazioni aggiornate.');
   };
@@ -85,6 +103,8 @@ export default function AdminSettings() {
           <Field label="Costo consegna (€)" value={fee} onChangeText={setFee} keyboardType="decimal-pad" />
           <Field label="Ordine minimo per consegna (€)" value={minOrder} onChangeText={setMinOrder} keyboardType="decimal-pad" />
           <Field label="Consegna gratis sopra (€)" value={freeOver} onChangeText={setFreeOver} keyboardType="decimal-pad" placeholder="Mai" />
+          <Field label="Raggio massimo di consegna (km)" value={maxKm} onChangeText={setMaxKm} keyboardType="decimal-pad" placeholder="Nessun limite" />
+          <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Distanza in linea d&apos;aria dall&apos;indirizzo del negozio. Il cliente non la vede: se è troppo lontano, l&apos;ordine viene bloccato all&apos;invio con un messaggio. Se l&apos;indirizzo non si trova sulla mappa l&apos;ordine passa e nell&apos;email vedi &quot;distanza non verificata&quot;.</Muted>
         </>
       ) : null}
 

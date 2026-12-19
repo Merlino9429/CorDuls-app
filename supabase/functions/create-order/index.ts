@@ -3,6 +3,7 @@
 import { admin, env, requireUser } from '../_shared/clients.ts';
 import type { User } from 'npm:@supabase/supabase-js@2';
 import { guestOrderToken } from '../_shared/orderEmail.ts';
+import { distanceM, parsePoint } from '../_shared/geo.ts';
 import { handler, HttpError, json } from '../_shared/http.ts';
 import { notifyCustomer, notifyNewOrder } from '../_shared/orders.ts';
 import { createCheckout } from '../_shared/sumup.ts';
@@ -37,6 +38,8 @@ interface Body {
   partner_code?: string;
   /** modalità bar: ordine dal QR del locale, anche senza account, consegnato al locale */
   guest_bar?: boolean;
+  /** coordinate dell'indirizzo di consegna, cercate dall'app (per il raggio massimo) */
+  delivery_point?: { lat: number; lng: number } | null;
   /** 'web' per la web app: dopo il pagamento si torna sul sito invece che nell'app */
   client?: 'web' | 'native';
 }
@@ -307,6 +310,20 @@ Deno.serve(handler(async (req) => {
     deliveryFee = free ? 0 : settings.delivery_fee_cents;
   }
 
+  // ---- raggio massimo di consegna (non mostrato prima: si controlla solo qui, all'invio) ----
+  let distance: number | null = null;
+  if (body.fulfillment === 'delivery' && !bar && address) {
+    const shop = settings.store_lat != null && settings.store_lng != null ? { lat: settings.store_lat, lng: settings.store_lng } : null;
+    const dest = parsePoint(body.delivery_point);
+    if (shop && dest) distance = distanceM(shop, dest);
+    const maxKm = Number(settings.delivery_max_km);
+    if (distance != null && maxKm > 0 && distance > maxKm * 1000) {
+      const km = (distance / 1000).toFixed(1).replace('.', ',');
+      throw new HttpError(`Ci dispiace, consegniamo entro ${String(maxKm).replace('.', ',')} km da Cor Duls (${settings.address ?? 'Lodi'}). Il tuo indirizzo risulta a circa ${km} km. Se pensi sia un errore, controlla di aver scritto via, numero civico e città.`);
+    }
+    if (distance == null) console.warn('Distanza non verificata per', address);
+  }
+
   // ---- tessera punti: premio scelto dal cliente ----
   let reward: { id: string; title: string; points_cost: number; discount_cents: number } | null = null;
   let rewardDiscount = 0;
@@ -355,6 +372,7 @@ Deno.serve(handler(async (req) => {
     customer_name: customerName,
     phone,
     address,
+    delivery_distance_m: distance,
     partner_id: partner?.id ?? null,
     partner_code: partner?.code ?? null,
     partner_rate: partner?.commission_rate ?? null,

@@ -16,6 +16,7 @@ import { useAutoCombos } from '@/lib/useAutoCombos';
 import { getSavedCollabCode, normalizeCollabCode, saveCollabCode } from '@/lib/collab';
 import { useLoyalty } from '@/lib/loyalty';
 import { showAlert } from '@/lib/alert';
+import { geocodeAddress } from '@/lib/geo';
 import { getGuestName, saveGuestName, useGuestBar } from '@/lib/guestBar';
 
 type Fulfillment = 'pickup' | 'delivery';
@@ -108,6 +109,11 @@ export default function CheckoutScreen() {
     if (!address.trim()) { showAlert('Attenzione', 'Inserisci il tuo indirizzo (via, numero civico, città).'); return; }
     setSubmitting(true);
     try {
+      // raggio massimo di consegna: la distanza la verifica il server, qui cerchiamo solo le coordinate
+      const shop = settings.store_lat != null && settings.store_lng != null ? { lat: settings.store_lat, lng: settings.store_lng } : null;
+      const deliveryPoint = fulfillment === 'delivery' && shop && settings.delivery_max_km
+        ? await geocodeAddress(address, shop, Number(settings.delivery_max_km)).catch(() => null)
+        : null;
       const res = await callFunction<{ order_id: string; checkout_url?: string }>('create-order', {
         items: lines.map((l) => ({ type: l.type, id: l.id, quantity: l.quantity, notes: l.notes, options: l.type === 'product' ? l.options?.map((o) => o.id) : undefined, slots: l.slots })),
         fulfillment,
@@ -115,6 +121,7 @@ export default function CheckoutScreen() {
         customer_name: name,
         phone,
         address: address.trim(),
+        delivery_point: deliveryPoint,
         scheduled_for: slot,
         notes,
         promo_code: promoCode.trim() || undefined,
