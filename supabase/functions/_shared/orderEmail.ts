@@ -35,23 +35,30 @@ export async function verifyOrderActionToken(orderId: string, token: string) {
 export const quickLink = async (orderId: string) =>
   `${SITE}/ordine-rapido?o=${orderId}&t=${await orderActionToken(orderId)}`;
 
-type Item = { quantity: number; name: string; item_type: string; unit_price_cents: number; notes: string | null; options: { name: string; price_cents: number }[] | null };
-
-export async function emailNewOrder(orderId: string) {
-  const apiKey = Deno.env.get('RESEND_API_KEY');
-  if (!apiKey) return;
-  const [{ data: o }, { data: st }] = await Promise.all([
-    admin.from('orders').select('*, order_items(quantity, name, item_type, unit_price_cents, notes, options)').eq('id', orderId).single(),
-    admin.from('store_settings').select('orders_email').eq('id', 1).single(),
-  ]);
-  // destinatari: Admin → Impostazioni → "Email per i nuovi ordini" (anche più indirizzi separati da virgola);
-  // se vuoto, le email degli account admin
+/**
+ * Destinatari degli avvisi al negozio (nuovi ordini, nuovi iscritti):
+ * Admin → Impostazioni → "Email per i nuovi ordini" (anche più indirizzi separati da virgola);
+ * se vuoto, le email degli account admin.
+ */
+export async function shopRecipients(): Promise<string[]> {
+  const { data: st } = await admin.from('store_settings').select('orders_email').eq('id', 1).single();
   let to = String(st?.orders_email ?? '').split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
   if (!to.length) {
     const { data: admins } = await admin.from('profiles').select('email').eq('role', 'admin').not('email', 'is', null);
     to = (admins ?? []).map((a) => String(a.email).toLowerCase());
   }
-  to = [...new Set(to)];
+  return [...new Set(to)];
+}
+
+type Item = { quantity: number; name: string; item_type: string; unit_price_cents: number; notes: string | null; options: { name: string; price_cents: number }[] | null };
+
+export async function emailNewOrder(orderId: string) {
+  const apiKey = Deno.env.get('RESEND_API_KEY');
+  if (!apiKey) return;
+  const [{ data: o }, to] = await Promise.all([
+    admin.from('orders').select('*, order_items(quantity, name, item_type, unit_price_cents, notes, options)').eq('id', orderId).single(),
+    shopRecipients(),
+  ]);
   if (!o || !to.length) return;
 
   const link = await quickLink(o.id);

@@ -3,6 +3,7 @@
 // Segreto richiesto: RESEND_API_KEY (Resend → API keys, permesso "Sending access").
 import { admin, requireUser } from '../_shared/clients.ts';
 import { handler, json } from '../_shared/http.ts';
+import { shopRecipients } from '../_shared/orderEmail.ts';
 
 const FROM = Deno.env.get('WELCOME_FROM') ?? 'Cor Duls <info@corduls.it>';
 const SITE = (Deno.env.get('APP_WEB_URL') ?? 'https://corduls.it').replace(/\/$/, '');
@@ -74,5 +75,39 @@ Deno.serve(handler(async (req) => {
     await release(); // riproverà al prossimo accesso
     return json({ sent: false, reason: 'send_failed' }, 502);
   }
+  await alertShop(apiKey, user.id, email, user.app_metadata?.provider).catch((e) => console.error('alertShop', e));
   return json({ sent: true });
 }));
+
+// Avviso al negozio: nuovo cliente iscritto (stessi destinatari dell'email dei nuovi ordini)
+async function alertShop(apiKey: string, userId: string, email: string, provider: string | undefined) {
+  const [to, { data: p }, { count }] = await Promise.all([
+    shopRecipients(),
+    admin.from('profiles').select('full_name, phone, card_number, created_at').eq('id', userId).single(),
+    admin.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'customer'),
+  ]);
+  if (!to.length) return;
+  const name = (p?.full_name ?? '').trim() || 'Senza nome';
+  const row = (k: string, v: string) => `<tr><td style="padding:4px 0;color:#76605A;font-size:14px;width:120px">${k}</td><td style="padding:4px 0;font-size:15px">${v}</td></tr>`;
+  const html = `<div style="background:#FBF8F2;padding:24px 12px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:18px;padding:24px 20px;border:1px solid #EADFD6">
+    <div style="font-size:13px;letter-spacing:1px;color:#A9458F;font-weight:bold">NUOVO ISCRITTO SULL'APP</div>
+    <h1 style="margin:4px 0 16px;font-size:26px">🎉 ${esc(name)}</h1>
+    <table style="width:100%;border-collapse:collapse;margin:0 0 16px">
+      ${row('Email', esc(email))}
+      ${p?.phone ? row('Telefono', `<a href="tel:${esc(p.phone)}" style="color:#A9458F">${esc(p.phone)}</a>`) : ''}
+      ${p?.card_number ? row('Tessera', esc(p.card_number)) : ''}
+      ${row('Iscritto con', provider === 'google' ? 'Google' : 'email e password')}
+      ${p?.created_at ? row('Data', new Date(p.created_at).toLocaleString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })) : ''}
+    </table>
+    <p style="font-size:15px;margin:0 0 20px">Clienti iscritti in totale: <b>${count ?? '—'}</b></p>
+    <p style="text-align:center;margin:0"><a href="${SITE}/admin/customer/${userId}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;padding:14px 30px;border-radius:999px;display:inline-block">Apri la scheda cliente</a></p>
+  </div>
+</div>`;
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: FROM, to, subject: `🎉 Nuovo iscritto: ${name}`, html }),
+  });
+  if (!res.ok) console.error('Avviso nuovo iscritto', res.status, await res.text());
+}
