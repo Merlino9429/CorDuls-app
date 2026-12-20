@@ -160,7 +160,23 @@ export default function OrderScreen() {
           ) : null}
           <Button title={`📞 Chiama ${order.customer_name}`} variant="secondary" onPress={() => Linking.openURL(`tel:${order.phone}`)} style={{ marginBottom: Spacing.sm }} />
           {flow.filter((st) => st !== order.status).map((st) => (
-            <Button key={st} title={`Segna come: ${STATUS_LABELS[st]}`} onPress={() => setStatus(st)} loading={busy === st} style={{ marginBottom: Spacing.sm }} />
+            st === 'completed' ? (
+              // verde e con conferma, per non chiudere l'ordine per sbaglio
+              <Button
+                key={st}
+                title={`✅ Segna come: ${STATUS_LABELS[st]}`}
+                variant="success"
+                loading={busy === st}
+                style={{ marginBottom: Spacing.sm }}
+                onPress={() => showAlert(`Completare l'ordine #${order.number}?`,
+                  order.fulfillment === 'delivery' ? 'Confermi che è stato consegnato al cliente?' : 'Confermi che il cliente lo ha ritirato?', [
+                  { text: 'No', style: 'cancel' },
+                  { text: 'Sì, completato', onPress: () => setStatus('completed') },
+                ])}
+              />
+            ) : (
+              <Button key={st} title={`Segna come: ${STATUS_LABELS[st]}`} onPress={() => setStatus(st)} loading={busy === st} style={{ marginBottom: Spacing.sm }} />
+            )
           ))}
           {order.status !== 'cancelled' ? (
             <Button

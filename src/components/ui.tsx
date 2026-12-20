@@ -38,14 +38,14 @@ export function Card({ children, style, onPress }: { children: ReactNode; style?
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'success';
 
 export function Button({
   title, onPress, variant = 'primary', loading, disabled, style,
 }: {
   title: string; onPress: () => void; variant?: ButtonVariant; loading?: boolean; disabled?: boolean; style?: StyleProp<ViewStyle>;
 }) {
-  const bg = { primary: Colors.primary, secondary: Colors.primarySoft, danger: Colors.danger, ghost: 'transparent' }[variant];
+  const bg = { primary: Colors.primary, secondary: Colors.primarySoft, danger: Colors.danger, ghost: 'transparent', success: Colors.success }[variant];
   const fg = variant === 'secondary' || variant === 'ghost' ? Colors.primary : '#fff';
   return (
     <Pressable
