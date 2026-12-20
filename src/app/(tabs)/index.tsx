@@ -6,6 +6,8 @@ import { WebAppBanner } from '@/components/WebAppBanner';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useGuestBar } from '@/lib/guestBar';
+import { DeliveryInfo } from '@/components/DeliveryInfo';
+import { track } from '@/lib/track';
 import { formatPrice, ordersPausedText, visiblePromos } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Category, Combo, Product, Promotion, StoreSettings } from '@/lib/types';
@@ -43,6 +45,7 @@ export default function MenuScreen() {
   }, [uid]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  useFocusEffect(useCallback(() => { track('menu_view', undefined, true); }, []));
 
   const entries = useMemo<Entry[]>(() => {
     if (selected === 'combo') return combos.map((item) => ({ kind: 'combo', item }));
@@ -78,7 +81,20 @@ export default function MenuScreen() {
                 </Pressable>
               ) : null}
             </Card>
-          ) : <WebAppBanner />}
+          ) : (
+            <>
+              <WebAppBanner />
+              {!uid ? (
+                <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 1 }}>
+                  <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.primaryDark }}>Ordina anche senza registrarti</Text>
+                  <DeliveryInfo style={{ marginTop: 4 }} />
+                  <Pressable onPress={() => { track('login_prompt', { from: 'menu' }); router.push('/login'); }} style={{ marginTop: Spacing.sm }}>
+                    <Text style={{ color: Colors.primary, fontWeight: '700' }}>Hai un account? Accedi per la tessera punti →</Text>
+                  </Pressable>
+                </Card>
+              ) : <DeliveryInfo style={{ marginBottom: Spacing.md }} />}
+            </>
+          )}
           {settings && settings.accepting_orders && ordersPausedText(settings) ? (
             <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
               <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>🗓️ {ordersPausedText(settings)}</Text>

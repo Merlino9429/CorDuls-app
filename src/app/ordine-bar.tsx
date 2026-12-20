@@ -22,13 +22,13 @@ const STEP_TEXT: Partial<Record<OrderStatus, string>> = {
   received: 'Ordine ricevuto! Tra poco iniziamo a prepararlo.',
   preparing: 'Lo stiamo preparando 👩‍🍳',
   ready: 'È pronto, sta per partire!',
-  out_for_delivery: 'In arrivo al bar 🛵',
+  out_for_delivery: 'In consegna 🛵',
   completed: 'Consegnato. Buon appetito! 💛',
-  cancelled: 'Ordine annullato. Per informazioni chiedi al bar o contattaci.',
+  cancelled: 'Ordine annullato. Per informazioni contattaci.',
   payment_failed: 'Il pagamento non è andato a buon fine. Puoi riprovare dal carrello.',
 };
 
-// Stato dell'ordine per chi ha ordinato dal QR del bar senza account.
+// Stato dell'ordine per chi ha ordinato senza account (anche dal QR di un bar).
 // Il link (con token) arriva dal ritorno del pagamento SumUp; si aggiorna da solo.
 export default function GuestOrderScreen() {
   const { o, t } = useLocalSearchParams<{ o?: string; t?: string }>();

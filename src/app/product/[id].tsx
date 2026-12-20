@@ -1,3 +1,4 @@
+import { track } from '@/lib/track';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -20,6 +21,7 @@ export default function ProductScreen() {
   const [combos, setCombos] = useState<{ id: string; name: string; price_cents: number }[]>([]);
   const { add } = useCart();
 
+  useEffect(() => { if (id) track('product_view'); }, [id]);
   useEffect(() => {
     supabase.from('products').select('*').eq('id', id).maybeSingle().then(({ data }) => setProduct(data as Product));
     supabase.from('product_modifier_groups')

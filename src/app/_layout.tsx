@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
@@ -7,6 +8,7 @@ import { Platform } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { CartProvider } from '@/lib/cart';
+import { AFTER_LOGIN_KEY } from '@/lib/track';
 import { GuestBarProvider, useGuestBar } from '@/lib/guestBar';
 import { Loading } from '@/components/ui';
 import { handleNotificationTap, registerForPush } from '@/lib/push';
@@ -65,15 +67,22 @@ export default function RootLayout() {
   );
 }
 
-// Chi non ha fatto l'accesso vede solo accesso/registrazione (e l'informativa privacy);
-// chi è già registrato entra direttamente nel menu.
-// Modalità bar (QR di un locale): menu, carrello e checkout senza registrazione.
+// Tutti vedono menu, carrello e checkout (si può ordinare anche senza account);
+// accesso e registrazione sono facoltativi. Ordini, tessera e admin richiedono l'accesso.
 function RootNavigator() {
   const { session, loading } = useAuth();
-  const { bar, loading: barLoading } = useGuestBar();
-  if (loading || barLoading) return <Loading />;
+  const { loading: barLoading } = useGuestBar();
   const signedIn = !!session;
-  const canOrder = signedIn || !!bar;
+  // dopo l'accesso dal checkout si torna al checkout
+  useEffect(() => {
+    if (!signedIn) return;
+    AsyncStorage.getItem(AFTER_LOGIN_KEY).then((next) => {
+      if (next !== 'checkout') return;
+      AsyncStorage.removeItem(AFTER_LOGIN_KEY).catch(() => {});
+      setTimeout(() => router.replace('/checkout'), 50);
+    }).catch(() => {});
+  }, [signedIn]);
+  if (loading || barLoading) return <Loading />;
   return (
         <Stack
           screenOptions={{
@@ -83,20 +92,20 @@ function RootNavigator() {
             headerBackButtonDisplayMode: 'minimal',
             contentStyle: { backgroundColor: Colors.background },
           }}>
-          <Stack.Protected guard={canOrder}>
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="product/[id]" options={{ title: '', presentation: 'modal' }} />
-            <Stack.Screen name="combo/[id]" options={{ title: '', presentation: 'modal' }} />
-            <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
-          </Stack.Protected>
+          {/* menu, carrello e checkout sono aperti a tutti: l'account è facoltativo */}
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="product/[id]" options={{ title: '', presentation: 'modal' }} />
+          <Stack.Screen name="combo/[id]" options={{ title: '', presentation: 'modal' }} />
+          <Stack.Screen name="checkout" options={{ title: 'Checkout' }} />
           <Stack.Protected guard={signedIn}>
             <Stack.Screen name="order/[id]" options={{ title: 'Ordine' }} />
             <Stack.Screen name="admin" options={{ headerShown: false }} />
           </Stack.Protected>
           <Stack.Protected guard={!signedIn}>
-            <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="login" options={{ title: '' }} />
           </Stack.Protected>
           <Stack.Screen name="ordine-bar" options={{ title: 'Il tuo ordine', headerBackVisible: false }} />
+          <Stack.Screen name="disiscriviti" options={{ title: 'Email' }} />
           <Stack.Screen name="privacy" options={{ title: 'Privacy' }} />
           <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
           <Stack.Screen name="auth/confirm" options={{ headerShown: false }} />

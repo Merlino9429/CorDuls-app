@@ -9,6 +9,7 @@ export interface Profile {
   card_number: string;
   welcome_sent_at?: string | null;
   role: Role;
+  marketing_consent?: boolean;
 }
 
 export interface Category {

@@ -30,6 +30,8 @@ async function verify(purpose: string, orderId: string, token: string) {
   return diff === 0;
 }
 
+export { sign as signToken, verify as verifyToken, SITE, esc, eur, FROM };
+
 /** Token per le azioni rapide su un ordine (non scade: vale solo per quell'ordine). */
 export const orderActionToken = (orderId: string) => sign('order-action', orderId);
 export const verifyOrderActionToken = (orderId: string, token: string) => verify('order-action', orderId, token);

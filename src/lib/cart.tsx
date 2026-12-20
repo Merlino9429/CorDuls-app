@@ -1,3 +1,4 @@
+import { track } from './track';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
@@ -52,6 +53,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     count: lines.reduce((s, l) => s + l.quantity, 0),
     subtotal: lines.reduce((s, l) => s + l.quantity * l.price_cents, 0),
     add: (line, quantity = 1) => {
+      track('add_to_cart', { type: line.type });
       const opts = (line.options ?? []).map((o) => o.id).sort().join(',');
       const slots = line.slots ? JSON.stringify(line.slots) : '';
       const key = `${line.type}:${line.id}:${opts}:${slots}:${line.notes?.trim() ?? ''}`;

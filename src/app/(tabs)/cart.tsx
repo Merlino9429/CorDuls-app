@@ -2,17 +2,16 @@ import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { Button, Card, Empty, Muted, QuantityStepper, Row, Screen, Thumb } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
-import { useAuth } from '@/lib/auth';
-import { useGuestBar } from '@/lib/guestBar';
+import { useEffect } from 'react';
+import { DeliveryInfo } from '@/components/DeliveryInfo';
+import { track } from '@/lib/track';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { useAutoCombos } from '@/lib/useAutoCombos';
 
 export default function CartScreen() {
   const { lines, subtotal, setQuantity, clear } = useCart();
-  const { session } = useAuth();
-  const { bar } = useGuestBar();
-  const canOrder = !!session || !!bar;
+  useEffect(() => { track('cart_view'); }, []);
   const { matches, saving, describe } = useAutoCombos(lines);
 
   if (lines.length === 0) {
@@ -72,12 +71,12 @@ export default function CartScreen() {
             </Row>
           </>
         ) : null}
-        <Muted style={{ marginTop: 4 }}>Sconti e costi di consegna calcolati al checkout.</Muted>
+        <DeliveryInfo style={{ marginTop: 6 }} />
       </Card>
 
       <Button
-        title={canOrder ? 'Procedi all\'ordine' : 'Accedi per ordinare'}
-        onPress={() => router.push(canOrder ? '/checkout' : '/login')}
+        title="Procedi all'ordine"
+        onPress={() => router.push('/checkout')}
       />
       <Button title="Svuota carrello" variant="ghost" onPress={clear} style={{ marginTop: Spacing.sm }} />
     </Screen>

@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { AFTER_LOGIN_KEY } from '@/lib/track';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { Button, Field, Muted, Screen, Segmented } from '@/components/ui';
+import { Button, Field, Muted, Screen, Segmented, ToggleRow } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { isGoogleSignInEnabled, signInWithGoogle } from '@/lib/googleAuth';
 import { supabase } from '@/lib/supabase';
@@ -18,6 +20,13 @@ export default function LoginScreen() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [loading, setLoading] = useState(false);
+  // consenso a offerte e promemoria: sempre spento finché il cliente non lo attiva
+  const [marketing, setMarketing] = useState(false);
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  // aperto dal checkout: dopo l'accesso si torna lì
+  useEffect(() => {
+    if (next === 'checkout') AsyncStorage.setItem(AFTER_LOGIN_KEY, 'checkout').catch(() => {});
+  }, [next]);
 
   const submit = async () => {
     if (!email.trim() || password.length < 6) {
@@ -34,7 +43,7 @@ export default function LoginScreen() {
         const { data, error } = await supabase.auth.signUp({
           email: email.trim(),
           password,
-          options: { data: { full_name: fullName.trim(), phone: phone.trim() } },
+          options: { data: { full_name: fullName.trim(), phone: phone.trim(), marketing_consent: marketing } },
         });
         if (error) throw error;
         if (!data.session) {
@@ -114,6 +123,14 @@ export default function LoginScreen() {
       ) : null}
       <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+      {mode === 'register' ? (
+        <ToggleRow
+          label="Offerte e promemoria"
+          hint="Voglio ricevere sconti, novità e promemoria via email e notifiche. Puoi disattivarlo quando vuoi dal Profilo."
+          value={marketing}
+          onChange={setMarketing}
+        />
+      ) : null}
       <Button title={mode === 'login' ? 'Accedi' : 'Crea account'} onPress={submit} loading={loading} />
       {mode === 'login' ? <Button title="Password dimenticata?" variant="ghost" onPress={reset} style={{ marginTop: Spacing.sm }} /> : (
         <Muted style={{ textAlign: 'center', marginTop: Spacing.md }}>

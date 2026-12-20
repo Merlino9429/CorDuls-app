@@ -4,6 +4,7 @@ import { admin, env, requireUser } from '../_shared/clients.ts';
 import type { User } from 'npm:@supabase/supabase-js@2';
 import { guestOrderToken } from '../_shared/orderEmail.ts';
 import { distanceM, parsePoint } from '../_shared/geo.ts';
+import { normEmail, validEmail } from '../_shared/marketing.ts';
 import { handler, HttpError, json } from '../_shared/http.ts';
 import { notifyCustomer, notifyNewOrder } from '../_shared/orders.ts';
 import { createCheckout } from '../_shared/sumup.ts';
@@ -38,6 +39,11 @@ interface Body {
   partner_code?: string;
   /** modalità bar: ordine dal QR del locale, anche senza account, consegnato al locale */
   guest_bar?: boolean;
+  /** ordine senza account (menu aperto a tutti): serve l'email, si paga con carta */
+  guest?: boolean;
+  email?: string;
+  /** consenso a offerte e promemoria (solo per chi ordina senza account) */
+  marketing_consent?: boolean;
   /** coordinate dell'indirizzo di consegna, cercate dall'app (per il raggio massimo) */
   delivery_point?: { lat: number; lng: number } | null;
   /** 'web' per la web app: dopo il pagamento si torna sul sito invece che nell'app */
@@ -66,7 +72,14 @@ Deno.serve(handler(async (req) => {
   }
   // senza account solo in modalità bar; se il cliente ha fatto l'accesso l'ordine resta suo (punti, storico)
   let user: User | null = null;
-  try { user = await requireUser(req); } catch (e) { if (!bar) throw e; }
+  try { user = await requireUser(req); } catch (e) { if (!bar && !body.guest) throw e; }
+  // ospite (senza account, fuori dalla modalità bar): email obbligatoria, solo carta
+  const guestEmail = !user && !bar ? normEmail(body.email) : '';
+  if (!user && !bar) {
+    if (!validEmail(guestEmail)) throw new HttpError('Inserisci un\'email valida: ti mandiamo la conferma dell\'ordine');
+    if (body.payment_method !== 'sumup') throw new HttpError('Senza account si può pagare solo con carta. Accedi per pagare in contanti.');
+    body.reward_id = null;
+  }
 
   // ---- validazione input ----
   if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 50) {
@@ -372,6 +385,7 @@ Deno.serve(handler(async (req) => {
     customer_name: customerName,
     phone,
     address,
+    guest_email: guestEmail || null,
     delivery_distance_m: distance,
     partner_id: partner?.id ?? null,
     partner_code: partner?.code ?? null,
@@ -400,6 +414,12 @@ Deno.serve(handler(async (req) => {
   }
 
   // aggiorna i dati del profilo per i prossimi ordini
+  // ospite: ricordiamo il contatto e, se l'ha dato, il consenso a offerte e promemoria
+  if (guestEmail) {
+    const contact: Record<string, unknown> = { email: guestEmail, name: customerName };
+    if (body.marketing_consent === true) Object.assign(contact, { marketing_consent: true, consent_at: new Date().toISOString(), unsubscribed_at: null });
+    await admin.from('guest_contacts').upsert(contact, { onConflict: 'email' });
+  }
   // (in modalità bar l'indirizzo è quello del locale: non lo salviamo nel profilo)
   if (user) {
     await admin.from('profiles').update({

@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
-import { Button, Card, Empty, Field, Muted, Screen, Subtitle } from '@/components/ui';
+import { Button, Card, Empty, Field, Muted, Screen, Subtitle, ToggleRow } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { unregisterPush } from '@/lib/push';
@@ -40,7 +40,7 @@ export default function ProfileScreen() {
   if (!session) {
     return (
       <Screen>
-        <Empty emoji="👋" text="Accedi o registrati per ordinare e ricevere le notifiche sulle promozioni.">
+        <Empty emoji="👋" text="Puoi ordinare anche senza account. Con l'account accumuli punti sulla tessera, ritrovi i tuoi ordini e i tuoi dati.">
           <Button title="Accedi / Registrati" onPress={() => router.push('/login')} />
         </Empty>
         {storeCard}
@@ -81,12 +81,35 @@ export default function ProfileScreen() {
       <Subtitle>I miei dati</Subtitle>
       <ProfileForm key={profile?.id ?? 'none'} profile={profile} />
       <NotificationsCard userId={session.user.id} />
+      <MarketingCard key={`mk-${profile?.marketing_consent}`} initial={!!profile?.marketing_consent} />
       <Subtitle>Il negozio</Subtitle>
       {storeCard}
       <Button title="Esci" variant="ghost" onPress={logout} style={{ marginTop: Spacing.lg }} />
       <Button title="Informativa privacy" variant="ghost" onPress={() => router.push('/privacy')} />
       <Button title="Elimina account" variant="ghost" onPress={deleteAccount} style={{ marginTop: Spacing.lg }} />
     </Screen>
+  );
+}
+
+// Consenso a offerte, novità e promemoria (email e notifiche): il cliente lo cambia quando vuole.
+function MarketingCard({ initial }: { initial: boolean }) {
+  const { refreshProfile } = useAuth();
+  const [on, setOn] = useState(initial);
+  const change = async (v: boolean) => {
+    setOn(v);
+    const { error } = await supabase.rpc('set_marketing_consent', { p_consent: v });
+    if (error) { setOn(!v); showAlert('Errore', error.message); return; }
+    refreshProfile();
+  };
+  return (
+    <Card>
+      <ToggleRow
+        label="Offerte e promemoria"
+        hint="Sconti, novità e promemoria del carrello via email e notifiche."
+        value={on}
+        onChange={change}
+      />
+    </Card>
   );
 }
 

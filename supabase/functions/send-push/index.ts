@@ -10,11 +10,12 @@ Deno.serve(handler(async (req) => {
     throw new HttpError('Titolo e messaggio sono obbligatori');
   }
 
-  let userFilter: string[] | null = null;
-  if (audience === 'customers') {
-    const { data: customers } = await admin.from('profiles').select('id').eq('role', 'customer');
-    userFilter = (customers ?? []).map((c) => c.id);
-  }
+  // notifiche promozionali: solo a chi ha dato il consenso a offerte e promemoria (gli admin le ricevono sempre)
+  const { data: allowed } = audience === 'customers'
+    ? await admin.from('profiles').select('id').eq('role', 'customer').eq('marketing_consent', true)
+    : await admin.from('profiles').select('id').or('marketing_consent.eq.true,role.eq.admin');
+  const userFilter: string[] = (allowed ?? []).map((c) => c.id);
+  if (!userFilter.length) return json({ sent: 0 });
 
   const tokens: string[] = [];
   for (let from = 0; ; from += 1000) {

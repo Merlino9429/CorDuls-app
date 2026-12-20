@@ -3,6 +3,7 @@ import { sendToAdmins, sendToUsers } from './push.ts';
 import { getCheckout } from './sumup.ts';
 import { refundRedemption } from './loyalty.ts';
 import { emailNewOrder } from './orderEmail.ts';
+import { emailGuestStatus } from './marketing.ts';
 
 export const STATUS_MESSAGES: Record<string, { title: string; body: string }> = {
   received: { title: 'Ordine ricevuto ✅', body: 'Abbiamo ricevuto il tuo ordine #{n}.' },
@@ -14,9 +15,20 @@ export const STATUS_MESSAGES: Record<string, { title: string; body: string }> = 
   payment_failed: { title: 'Pagamento non riuscito', body: 'Il pagamento dell\'ordine #{n} non è andato a buon fine.' },
 };
 
-export async function notifyCustomer(order: { id: string; number: number; user_id: string | null }, status: string) {
+export async function notifyCustomer(
+  order: { id: string; number: number; user_id: string | null; guest_email?: string | null; total_cents?: number },
+  status: string,
+) {
   const msg = STATUS_MESSAGES[status];
-  if (!msg || !order.user_id) return; // ordini senza account: niente push al cliente
+  if (!msg) return;
+  // ordini senza account: niente push, aggiornamento via email (se l'ha lasciata)
+  if (!order.user_id) {
+    if (order.guest_email) {
+      await emailGuestStatus({ id: order.id, number: order.number, guest_email: order.guest_email, total_cents: order.total_cents ?? 0 }, status)
+        .catch((e) => console.error('emailGuestStatus', e));
+    }
+    return;
+  }
   await sendToUsers([order.user_id], {
     title: msg.title,
     body: msg.body.replace('{n}', String(order.number)),

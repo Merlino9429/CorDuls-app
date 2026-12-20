@@ -3,8 +3,9 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform, Text, View } from 'react-native';
-import { Button, Card, Field, Loading, Muted, Row, Screen, Segmented, Subtitle } from '@/components/ui';
+import { Platform, Pressable, Text, View } from 'react-native';
+import { Button, Card, Field, Loading, Muted, Row, Screen, Segmented, Subtitle, ToggleRow } from '@/components/ui';
+import { AFTER_LOGIN_KEY, track } from '@/lib/track';
 import { Colors, Spacing } from '@/constants/theme';
 import { callFunction } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -52,6 +53,29 @@ export default function CheckoutScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [gift, setGift] = useState<Promotion | null>(null);
   const { bar } = useGuestBar();
+  // ordine senza account (fuori dalla modalità bar): email obbligatoria, solo carta
+  const isGuest = !session && !bar;
+  const [email, setEmail] = useState('');
+  const [marketing, setMarketing] = useState(false);
+  const [showPromo, setShowPromo] = useState(false);
+  const [showSlots, setShowSlots] = useState(false);
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email.trim());
+
+  useEffect(() => { track('checkout_view', { guest: !session }, true); }, [session]);
+
+  // carrello salvato per il promemoria via email (solo con il consenso: lo verifica il server)
+  const cartItems = JSON.stringify(lines.map((l) => ({ type: l.type, id: l.id, quantity: l.quantity, options: l.type === 'product' ? l.options?.map((o) => o.id) : undefined })));
+  useEffect(() => {
+    if (bar || lines.length === 0) return;
+    if (!session && !(emailOk && marketing)) return;
+    const t = setTimeout(() => {
+      callFunction('save-cart', {
+        items: JSON.parse(cartItems),
+        ...(session ? {} : { email: email.trim(), name: name.trim(), marketing_consent: true }),
+      }).catch(() => {});
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [cartItems, session, bar, emailOk, marketing, email, name, lines.length]);
 
   // modalità bar senza account: ricordiamo il nome per il prossimo ordine
   useEffect(() => {
@@ -85,10 +109,6 @@ export default function CheckoutScreen() {
     });
   }, []);
 
-  useEffect(() => {
-    if (!session && !bar) router.replace('/login');
-  }, [session, bar]);
-
   useEffect(() => { getSavedCollabCode().then((c) => { if (c) setCollab(c); }); }, []);
 
   if (!settings) return <Loading />;
@@ -105,8 +125,17 @@ export default function CheckoutScreen() {
     : 0;
 
   const submit = async () => {
-    if (!name.trim() || !phone.trim()) { showAlert('Attenzione', 'Inserisci nome e telefono.'); return; }
-    if (!address.trim()) { showAlert('Attenzione', 'Inserisci il tuo indirizzo (via, numero civico, città).'); return; }
+    const missing = !name.trim() ? 'nome' : !phone.trim() ? 'telefono' : isGuest && !emailOk ? 'email' : !address.trim() ? 'indirizzo' : null;
+    if (missing) {
+      track('checkout_error', { field: missing });
+      const msg: Record<string, string> = {
+        nome: 'Scrivi il tuo nome.', telefono: 'Scrivi il tuo numero di telefono: ti chiamiamo se serve per la consegna.',
+        email: 'Scrivi un\'email valida: ti mandiamo la conferma dell\'ordine.', indirizzo: 'Scrivi l\'indirizzo (via, numero civico, città).',
+      };
+      showAlert('Manca un dato', msg[missing]);
+      return;
+    }
+    track('order_submit', { guest: isGuest, payment: isGuest ? 'sumup' : payment });
     setSubmitting(true);
     try {
       // raggio massimo di consegna: la distanza la verifica il server, qui cerchiamo solo le coordinate
@@ -114,10 +143,11 @@ export default function CheckoutScreen() {
       const deliveryPoint = fulfillment === 'delivery' && shop && settings.delivery_max_km
         ? await geocodeAddress(address, shop, Number(settings.delivery_max_km)).catch(() => null)
         : null;
-      const res = await callFunction<{ order_id: string; checkout_url?: string }>('create-order', {
+      const res = await callFunction<{ order_id: string; checkout_url?: string; guest_token?: string }>('create-order', {
         items: lines.map((l) => ({ type: l.type, id: l.id, quantity: l.quantity, notes: l.notes, options: l.type === 'product' ? l.options?.map((o) => o.id) : undefined, slots: l.slots })),
         fulfillment,
-        payment_method: payment,
+        payment_method: isGuest ? 'sumup' : payment,
+        ...(isGuest ? { guest: true, email: email.trim(), marketing_consent: marketing } : {}),
         customer_name: name,
         phone,
         address: address.trim(),
@@ -130,11 +160,17 @@ export default function CheckoutScreen() {
         partner_code: normalizeCollabCode(collab) || undefined,
       });
       await saveCollabCode(collab);
+      track('order_created', { guest: isGuest });
 
       if (res.checkout_url && Platform.OS === 'web') {
         // web app: si va sulla pagina SumUp, che al termine riporta su /order/<id>
         await AsyncStorage.setItem(PENDING_PAYMENT_KEY, res.order_id);
         window.location.assign(res.checkout_url);
+        return;
+      }
+      if (res.checkout_url && res.guest_token) {
+        await WebBrowser.openAuthSessionAsync(res.checkout_url, Linking.createURL('/'));
+        router.replace(`/ordine-bar?o=${res.order_id}&t=${res.guest_token}`);
         return;
       }
       if (res.checkout_url) {
@@ -153,6 +189,7 @@ export default function CheckoutScreen() {
       }
       router.replace(`/order/${res.order_id}`);
     } catch (e) {
+      track('order_failed', { reason: (e as Error).message.slice(0, 80) });
       showAlert('Ordine non inviato', (e as Error).message);
     } finally {
       setSubmitting(false);
@@ -258,7 +295,7 @@ export default function CheckoutScreen() {
   ];
   const paymentOptions = [
     ...(settings.card_payments_enabled ? [{ value: 'sumup' as const, label: '💳 Carta' }] : []),
-    ...(settings.cash_enabled ? [{ value: 'cash' as const, label: fulfillment === 'delivery' ? '💶 Alla consegna' : '💶 Al ritiro' }] : []),
+    ...(settings.cash_enabled && !isGuest ? [{ value: 'cash' as const, label: fulfillment === 'delivery' ? '💶 Alla consegna' : '💶 Al ritiro' }] : []),
   ];
 
   return (
@@ -266,15 +303,27 @@ export default function CheckoutScreen() {
       <Subtitle>{'Come vuoi ricevere l\'ordine?'}</Subtitle>
       <Segmented options={fulfillmentOptions} value={fulfillment} onChange={setFulfillment} />
 
+      {isGuest ? (
+        <Card style={{ backgroundColor: Colors.primarySoft }}>
+          <Text style={{ fontWeight: '700', color: Colors.text }}>Ordini senza account: ti serve solo l&apos;email per la conferma.</Text>
+          <Pressable onPress={() => { track('login_prompt', { from: 'checkout' }); AsyncStorage.setItem(AFTER_LOGIN_KEY, 'checkout').catch(() => {}); router.push('/login?next=checkout'); }} style={{ marginTop: 6 }}>
+            <Text style={{ color: Colors.primary, fontWeight: '700' }}>Hai un account? Accedi per la tessera punti →</Text>
+          </Pressable>
+        </Card>
+      ) : null}
+
       <Subtitle>Quando?</Subtitle>
       <Row style={{ flexWrap: 'wrap', marginBottom: Spacing.md }}>
-        <Button title="Prima possibile" variant={slot === null ? 'primary' : 'secondary'} onPress={() => setSlot(null)} style={{ paddingVertical: 8, minHeight: 38 }} />
-        {slots.map((d) => (
+        <Button title="Prima possibile" variant={slot === null ? 'primary' : 'secondary'} onPress={() => { setSlot(null); setShowSlots(false); }} style={{ paddingVertical: 8, minHeight: 38 }} />
+        {!showSlots ? (
+          <Button title={slot ? `Ore ${new Date(slot).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}` : 'Scegli un orario'} variant={slot ? 'primary' : 'secondary'} onPress={() => setShowSlots(true)} style={{ paddingVertical: 8, minHeight: 38 }} />
+        ) : null}
+        {showSlots && slots.map((d) => (
           <Button
             key={d.toISOString()}
             title={d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
             variant={slot === d.toISOString() ? 'primary' : 'secondary'}
-            onPress={() => setSlot(d.toISOString())}
+            onPress={() => { setSlot(d.toISOString()); setShowSlots(false); }}
             style={{ paddingVertical: 8, paddingHorizontal: 14, minHeight: 38 }}
           />
         ))}
@@ -282,7 +331,8 @@ export default function CheckoutScreen() {
 
       <Subtitle>I tuoi dati</Subtitle>
       <Field label="Nome" value={name} onChangeText={setName} />
-      <Field label="Telefono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+      <Field label="Telefono" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" />
+      {isGuest ? <Field label="Email (per la conferma)" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" /> : null}
       <Field
         label={fulfillment === 'delivery' ? 'Indirizzo di consegna *' : 'Il tuo indirizzo *'}
         value={address}
@@ -291,8 +341,22 @@ export default function CheckoutScreen() {
         autoComplete="street-address"
       />
       <Field label="Note per il negozio" value={notes} onChangeText={setNotes} multiline maxLength={500} />
-      <Field label="Codice collab del locale (se ce l'hai)" value={collab} onChangeText={(t) => setCollab(t.toUpperCase())} autoCapitalize="characters" placeholder="Es. BARCENTRALE" />
-      <Field label="Codice promozionale" value={promoCode} onChangeText={(t) => setPromoCode(t.toUpperCase())} autoCapitalize="characters" />
+      {/* il codice collab arriva dal link del locale: niente campo da compilare */}
+      {showPromo || promoCode ? (
+        <Field label="Codice sconto" value={promoCode} onChangeText={(t) => setPromoCode(t.toUpperCase())} autoCapitalize="characters" />
+      ) : (
+        <Pressable onPress={() => setShowPromo(true)} style={{ marginBottom: Spacing.md }}>
+          <Text style={{ color: Colors.primary, fontWeight: '700' }}>Hai un codice sconto?</Text>
+        </Pressable>
+      )}
+      {isGuest ? (
+        <ToggleRow
+          label="Offerte e promemoria"
+          hint="Voglio ricevere sconti, novità e promemoria via email. Puoi disiscriverti quando vuoi."
+          value={marketing}
+          onChange={setMarketing}
+        />
+      ) : null}
 
       {settings.loyalty_enabled && rewards.length > 0 ? (
         <>
@@ -319,8 +383,9 @@ export default function CheckoutScreen() {
 
       <Subtitle>Pagamento</Subtitle>
       {paymentOptions.length > 0
-        ? <Segmented options={paymentOptions} value={payment} onChange={setPayment} />
-        : <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>Nessun metodo di pagamento attivo: contatta il negozio.</Muted>}
+        ? <Segmented options={paymentOptions} value={isGuest ? 'sumup' : payment} onChange={setPayment} />
+        : <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>{isGuest ? 'Senza account al momento non si può pagare: accedi per pagare in contanti.' : 'Nessun metodo di pagamento attivo: contatta il negozio.'}</Muted>}
+      {isGuest && paymentOptions.length > 0 && settings.cash_enabled ? <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Senza account si paga con carta, Apple Pay o Google Pay. Per i contanti accedi.</Muted> : null}
 
       <Card>
         {comboSaving > 0 ? (
@@ -346,7 +411,7 @@ export default function CheckoutScreen() {
       {belowMinimum ? <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>Ordine minimo per la consegna: {formatPrice(settings.delivery_min_order_cents)}</Muted> : null}
 
       <Button
-        title={payment === 'sumup' ? 'Paga con carta' : 'Conferma ordine'}
+        title={isGuest || payment === 'sumup' ? 'Paga con carta' : 'Conferma ordine'}
         onPress={submit}
         loading={submitting}
         disabled={lines.length === 0 || belowMinimum || fulfillmentOptions.length === 0 || paymentOptions.length === 0}

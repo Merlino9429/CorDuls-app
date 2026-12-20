@@ -4,7 +4,6 @@ import { View, type ColorValue } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/cart';
-import { useGuestBar } from '@/lib/guestBar';
 import { useHostBadgeInset } from '@/lib/webOverlay';
 import { Logo } from '@/components/Logo';
 
@@ -19,8 +18,8 @@ export default function TabsLayout() {
   const { count } = useCart();
   const { session, isAdmin, partner } = useAuth();
   // modalità bar senza account: solo menu e carrello
-  const { bar } = useGuestBar();
-  const guest = !session && !!bar;
+  // senza account: menu, carrello e "Accedi" (tessera e ordini richiedono l'accesso)
+  const guest = !session;
   const badgeInset = useHostBadgeInset();
   return (
     <View style={{ flex: 1, paddingBottom: badgeInset, backgroundColor: Colors.card }}>
@@ -42,7 +41,7 @@ export default function TabsLayout() {
         options={{ title: 'Carrello', tabBarIcon: icon('bag-handle-outline'), tabBarBadge: count > 0 ? count : undefined, tabBarBadgeStyle: { backgroundColor: Colors.primary } }}
       />
       <Tabs.Screen name="orders" options={{ title: 'Ordini', href: guest ? null : undefined, tabBarIcon: icon('receipt-outline') }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profilo', href: guest ? null : undefined, tabBarIcon: icon('person-circle-outline') }} />
+      <Tabs.Screen name="profile" options={{ title: guest ? 'Accedi' : 'Profilo', tabBarIcon: icon('person-circle-outline') }} />
       <Tabs.Screen name="collab" options={{ title: 'Collab', headerTitle: 'Area Collab', href: partner ? undefined : null, tabBarIcon: icon('storefront-outline') }} />
       <Tabs.Screen name="admin" options={{ title: 'Admin', href: isAdmin ? undefined : null, tabBarIcon: icon('settings-outline') }} />
     </Tabs>
