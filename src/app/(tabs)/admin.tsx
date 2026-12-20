@@ -3,6 +3,7 @@ import { Redirect, router, useFocusEffect, type Href } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Card, Muted, Screen, Subtitle } from '@/components/ui';
+import { LiveVisitors } from '@/components/LiveVisitors';
 import { Colors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { ACTIVE_STATUSES, formatPrice } from '@/lib/format';
@@ -64,6 +65,7 @@ export default function AdminHome() {
           <Muted>{formatPrice(stats.todayTotal)}</Muted>
         </Card>
       </View>
+      <LiveVisitors />
       <Card onPress={() => router.push('/admin/scan')} style={{ backgroundColor: Colors.primary, borderColor: Colors.primary }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
           <Ionicons name="qr-code-outline" size={26} color="#fff" />

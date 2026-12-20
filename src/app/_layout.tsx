@@ -10,6 +10,7 @@ import { AuthProvider, useAuth } from '@/lib/auth';
 import { CartProvider } from '@/lib/cart';
 import { AFTER_LOGIN_KEY } from '@/lib/track';
 import { GuestBarProvider, useGuestBar } from '@/lib/guestBar';
+import { PresencePing } from '@/lib/presence';
 import { Loading } from '@/components/ui';
 import { handleNotificationTap, registerForPush } from '@/lib/push';
 import '@/lib/installPrompt';
@@ -59,6 +60,7 @@ export default function RootLayout() {
       <GuestBarProvider>
       <CartProvider>
         <PushBridge />
+        <PresencePing />
         <StatusBar style="dark" />
         <RootNavigator />
       </CartProvider>

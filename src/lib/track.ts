@@ -8,7 +8,7 @@ export type TrackEvent =
   | 'checkout_error' | 'order_submit' | 'order_created' | 'order_failed' | 'login_prompt';
 
 let sessionId = '';
-function visitId() {
+export function visitId() {
   if (sessionId) return sessionId;
   try {
     if (Platform.OS === 'web' && typeof sessionStorage !== 'undefined') {
