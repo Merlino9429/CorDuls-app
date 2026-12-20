@@ -358,7 +358,7 @@ export default function CheckoutScreen() {
         />
       ) : null}
 
-      {settings.loyalty_enabled && rewards.length > 0 ? (
+      {settings.loyalty_enabled && rewards.length > 0 && !isGuest ? (
         <>
           <Subtitle>{`Tessera punti · ${balance} punti`}</Subtitle>
           {rewards.map((r) => {
