@@ -18,6 +18,7 @@ import { getSavedCollabCode, normalizeCollabCode, saveCollabCode } from '@/lib/c
 import { useLoyalty } from '@/lib/loyalty';
 import { showAlert } from '@/lib/alert';
 import { geocodeAddress } from '@/lib/geo';
+import { clearPromoCode, getPromoCode } from '@/lib/promoLink';
 import { getGuestName, saveGuestName, useGuestBar } from '@/lib/guestBar';
 
 type Fulfillment = 'pickup' | 'delivery';
@@ -110,6 +111,18 @@ export default function CheckoutScreen() {
   }, []);
 
   useEffect(() => { getSavedCollabCode().then((c) => { if (c) setCollab(c); }); }, []);
+  // codice sconto arrivato da un link (es. email): già inserito
+  useEffect(() => { getPromoCode().then((c) => { if (c) setPromoCode((cur) => cur || c); }); }, []);
+  // anteprima dello sconto del codice (il calcolo vero lo fa il server alla conferma)
+  const [codePromo, setCodePromo] = useState<{ title: string; discount_type: string; discount_value: number; min_order_cents: number } | null>(null);
+  useEffect(() => {
+    const c = promoCode.trim();
+    if (c.length < 3) { setCodePromo(null); return; }
+    const t = setTimeout(() => {
+      supabase.rpc('check_promo_code', { p_code: c }).then(({ data }) => setCodePromo((data as typeof codePromo[])?.[0] ?? null), () => setCodePromo(null));
+    }, 400);
+    return () => clearTimeout(t);
+  }, [promoCode]);
 
   if (!settings) return <Loading />;
 
@@ -120,6 +133,9 @@ export default function CheckoutScreen() {
   const slots = buildSlots(settings.prep_time_minutes);
   const reward = settings.loyalty_enabled ? rewards.find((r) => r.id === rewardId && balance >= r.points_cost) ?? null : null;
   const rewardDiscount = reward ? Math.min(reward.discount_cents, subtotal) : 0;
+  const codeDiscount = codePromo && subtotal >= codePromo.min_order_cents
+    ? (codePromo.discount_type === 'percent' ? Math.round((subtotal * Math.min(codePromo.discount_value, 100)) / 100) : Math.min(codePromo.discount_value, subtotal))
+    : 0;
   const giftDiscount = gift && !promoCode.trim() && subtotal >= gift.min_order_cents
     ? (gift.discount_type === 'percent' ? Math.round((subtotal * Math.min(gift.discount_value, 100)) / 100) : Math.min(gift.discount_value, subtotal))
     : 0;
@@ -160,6 +176,7 @@ export default function CheckoutScreen() {
         partner_code: normalizeCollabCode(collab) || undefined,
       });
       await saveCollabCode(collab);
+      if (promoCode.trim()) await clearPromoCode();
       track('order_created', { guest: isGuest });
 
       if (res.checkout_url && Platform.OS === 'web') {
@@ -238,6 +255,14 @@ export default function CheckoutScreen() {
           <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>🗓️ {paused}</Text>
           <Muted>Fino ad allora non è possibile inviare ordini. Il carrello resta salvato: potrai ordinare appena riapriamo.</Muted>
         </Card>
+        {lines.length > 0 ? (
+          <Card>
+            <Text style={{ fontWeight: '800', color: Colors.text, marginBottom: 4 }}>🛒 Il tuo carrello è pronto</Text>
+            {lines.map((l) => <Muted key={l.key}>{l.quantity}× {l.name}{l.options?.length ? ` (${l.options.map((x) => x.name).join(', ')})` : ''}</Muted>)}
+            {promoCode ? <Text style={{ color: Colors.success, fontWeight: '700', marginTop: 6 }}>🏷️ Codice {promoCode} salvato: lo trovi già inserito quando riapriamo.</Text> : null}
+          </Card>
+        ) : null}
+        <Button title="Torna al menu" variant="secondary" onPress={() => router.replace('/')} />
       </Screen>
     );
   }
@@ -343,7 +368,10 @@ export default function CheckoutScreen() {
       <Field label="Note per il negozio" value={notes} onChangeText={setNotes} multiline maxLength={500} />
       {/* il codice collab arriva dal link del locale: niente campo da compilare */}
       {showPromo || promoCode ? (
-        <Field label="Codice sconto" value={promoCode} onChangeText={(t) => setPromoCode(t.toUpperCase())} autoCapitalize="characters" />
+        <>
+          <Field label="Codice sconto" value={promoCode} onChangeText={(t) => setPromoCode(t.toUpperCase())} autoCapitalize="characters" />
+          {codePromo ? <Muted style={{ color: Colors.success, marginTop: -Spacing.sm, marginBottom: Spacing.md }}>✓ {codePromo.discount_type === 'percent' ? `Sconto del ${codePromo.discount_value}%` : `Sconto di ${formatPrice(codePromo.discount_value)}`} applicato{subtotal < codePromo.min_order_cents ? ` da ${formatPrice(codePromo.min_order_cents)} di spesa` : ''}</Muted> : null}
+        </>
       ) : (
         <Pressable onPress={() => setShowPromo(true)} style={{ marginBottom: Spacing.md }}>
           <Text style={{ color: Colors.primary, fontWeight: '700' }}>Hai un codice sconto?</Text>
@@ -395,6 +423,9 @@ export default function CheckoutScreen() {
         {giftDiscount > 0 ? (
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🎁 {gift!.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(giftDiscount)}</Text></Row>
         ) : null}
+        {codeDiscount > 0 ? (
+          <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🏷️ Codice {promoCode.trim()}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(codeDiscount)}</Text></Row>
+        ) : null}
         {reward ? (
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>{reward.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(rewardDiscount)}</Text></Row>
         ) : null}
@@ -403,7 +434,7 @@ export default function CheckoutScreen() {
         ) : null}
         <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
           <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>Totale stimato</Text>
-          <Text style={{ fontWeight: '800', fontSize: 18, color: Colors.primary }}>{formatPrice(Math.max(0, subtotal - giftDiscount - rewardDiscount) + deliveryFee)}</Text>
+          <Text style={{ fontWeight: '800', fontSize: 18, color: Colors.primary }}>{formatPrice(Math.max(0, subtotal - codeDiscount - giftDiscount - rewardDiscount) + deliveryFee)}</Text>
         </Row>
         <Muted style={{ marginTop: 4 }}>Eventuali sconti vengono applicati alla conferma.</Muted>
       </Card>

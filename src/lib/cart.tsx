@@ -26,6 +26,8 @@ interface CartState {
   add: (line: Omit<CartLine, 'key' | 'quantity'>, quantity?: number) => void;
   setQuantity: (key: string, quantity: number) => void;
   clear: () => void;
+  /** true quando il carrello salvato è stato caricato */
+  ready: boolean;
 }
 
 const STORAGE_KEY = 'cor-duls-cart-v1';
@@ -49,6 +51,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, [lines, hydrated]);
 
   const value = useMemo<CartState>(() => ({
+    ready: hydrated,
     lines,
     count: lines.reduce((s, l) => s + l.quantity, 0),
     subtotal: lines.reduce((s, l) => s + l.quantity * l.price_cents, 0),
@@ -67,7 +70,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setLines((prev) => (quantity <= 0 ? prev.filter((l) => l.key !== key)
         : prev.map((l) => (l.key === key ? { ...l, quantity: Math.min(quantity, 50) } : l)))),
     clear: () => setLines([]),
-  }), [lines]);
+  }), [lines, hydrated]);
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 }

@@ -7,6 +7,8 @@ import { Colors, Radius, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth';
 import { useGuestBar } from '@/lib/guestBar';
 import { DeliveryInfo } from '@/components/DeliveryInfo';
+import { BestSellers } from '@/components/BestSellers';
+import { savePromoCode } from '@/lib/promoLink';
 import { track } from '@/lib/track';
 import { formatPrice, ordersPausedText, visiblePromos } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -111,7 +113,7 @@ export default function MenuScreen() {
           {promos.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.lg }} contentContainerStyle={{ gap: Spacing.md }}>
               {promos.map((p) => (
-                <Pressable key={p.id} onPress={() => router.push('/promo')} style={s.promo}>
+                <Pressable key={p.id} onPress={() => { if (p.code) savePromoCode(p.code); router.push('/promo'); }} style={s.promo}>
                   {p.image_url ? <Thumb uri={p.image_url} size={64} /> : <Text style={{ fontSize: 34 }}>🎁</Text>}
                   <View style={{ flex: 1 }}>
                     <Text style={s.promoTitle} numberOfLines={1}>{p.title}</Text>
@@ -122,6 +124,8 @@ export default function MenuScreen() {
               ))}
             </ScrollView>
           ) : null}
+
+          <BestSellers />
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.sm, marginBottom: Spacing.lg }}>
             {chips.map((c) => (

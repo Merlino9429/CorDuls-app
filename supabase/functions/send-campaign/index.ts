@@ -1,0 +1,155 @@
+// Campagna email (DEM) a chi ha dato il consenso alle offerte.
+// Lanciata dal database all'orario programmato (pg_cron) con l'header x-cron-secret.
+// { campaign, test_to? }: con test_to manda solo un'anteprima a quell'indirizzo.
+// Ogni destinatario la riceve una sola volta (tabella campaign_sends).
+import { admin } from '../_shared/clients.ts';
+import { handler, HttpError, json } from '../_shared/http.ts';
+import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
+import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
+
+const CAMPAIGNS: Record<string, { code: string; percent: number }> = {
+  'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
+};
+
+interface Best { product_id: string; product_name: string; option_id: string | null; option_name: string | null; image_url: string | null; price_cents: number; sold: number }
+
+const utm = (campaign: string, content: string) => `utm_source=email&utm_medium=dem&utm_campaign=${campaign}&utm_content=${content}`;
+
+function pickBest(list: Best[], n = 4) {
+  // al massimo 2 gusti dello stesso prodotto, così si vedono sia bubble waffle sia cornetti
+  const out: Best[] = []; const per = new Map<string, number>();
+  for (const b of list) {
+    if ((per.get(b.product_id) ?? 0) >= 2) continue;
+    per.set(b.product_id, (per.get(b.product_id) ?? 0) + 1); out.push(b);
+    if (out.length === n) break;
+  }
+  return out;
+}
+
+function card(b: Best, campaign: string, code: string, percent: number) {
+  const href = `${SITE}/ordina?p=${b.product_id}${b.option_id ? `&o=${b.option_id}` : ''}&code=${code}&${utm(campaign, 'prodotto')}`;
+  const discounted = Math.round(b.price_cents * (100 - percent) / 100);
+  return `<td class="col" width="50%" valign="top" style="padding:6px">
+    <a href="${esc(href)}" style="text-decoration:none;color:#2B1611;display:block;background:#fff;border:1px solid #EADFD6;border-radius:16px;overflow:hidden">
+      ${b.image_url ? `<img src="${esc(b.image_url)}" width="260" alt="${esc(b.product_name)}" class="pimg" style="display:block;width:100%;height:150px;object-fit:cover;border:0">` : ''}
+      <div style="padding:10px 12px 12px">
+        <div style="font-size:17px;font-weight:bold;line-height:1.2">${esc(b.option_name ?? b.product_name)}</div>
+        ${b.option_name ? `<div style="font-size:13px;color:#76605A;margin-top:2px">${esc(b.product_name)}</div>` : ''}
+        <div style="margin-top:8px;font-size:14px"><span style="text-decoration:line-through;color:#A08F89">${eur(b.price_cents)}</span>
+          <b style="color:#A9458F;font-size:17px;margin-left:4px">${eur(discounted)}</b></div>
+        <div style="margin-top:10px;background:#A9458F;color:#fff;font-weight:bold;font-size:14px;text-align:center;padding:9px 0;border-radius:999px">Ordina questo →</div>
+      </div>
+    </a>
+  </td>`;
+}
+
+async function render(campaign: string, cfg: { code: string; percent: number }, best: Best[], first: string, email: string) {
+  const main = `${SITE}/ordina?code=${cfg.code}&${utm(campaign, 'bottone')}`;
+  const unsub = await unsubscribeLink(email);
+  const rows: string[] = [];
+  for (let i = 0; i < best.length; i += 2) rows.push(`<tr>${best.slice(i, i + 2).map((b) => card(b, campaign, cfg.code, cfg.percent)).join('')}</tr>`);
+  const hello = first ? `Ciao ${esc(first)},` : 'Ciao,';
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>Stasera si riapre</title>
+<style>@media (max-width:520px){ .col{padding:4px!important} .hero h1{font-size:27px!important} .pimg{height:120px!important} }</style></head>
+<body style="margin:0;padding:0;background:#FBF8F2">
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Dalle 19:00 puoi ordinare di nuovo: per te il ${cfg.percent}% di sconto con il codice ${cfg.code}.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <tr><td align="center" style="padding:4px 0 14px">
+    <img src="${SITE}/icons/icon-192.png" width="64" height="64" alt="Cor Duls" style="display:block;border-radius:16px;border:0">
+    <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
+  </td></tr>
+  <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:30px 24px;text-align:center;color:#fff">
+    <div style="font-size:14px;letter-spacing:1px;opacity:.9">${hello}</div>
+    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">Stasera alle 19:00<br>riapriamo gli ordini 🧇</h1>
+    <p style="margin:0;font-size:16px;line-height:1.45;opacity:.95">Bubble waffle e cornetti ischitani preparati al momento e consegnati caldi a casa tua.</p>
+  </td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:2px dashed #A9458F;border-radius:18px"><tr><td align="center" style="padding:18px 16px">
+      <div style="font-size:12px;letter-spacing:2px;color:#76605A;font-weight:bold">IL NOSTRO REGALO PER TE</div>
+      <div style="font-size:44px;font-weight:900;color:#A9458F;line-height:1.1;margin:4px 0">-${cfg.percent}%</div>
+      <div style="display:inline-block;background:#F6E9F1;color:#7A2D66;font-weight:900;font-size:20px;letter-spacing:2px;padding:8px 16px;border-radius:10px">${cfg.code}</div>
+      <div style="font-size:13px;color:#76605A;margin-top:10px;line-height:1.4">Valido stasera fino alla chiusura, una volta per cliente.<br>Se ordini da questa email il codice è già inserito.</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 0 6px">
+    <a href="${esc(main)}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;font-size:18px;padding:16px 40px;border-radius:999px;display:inline-block">Ordina ora</a>
+    <div style="font-size:13px;color:#76605A;margin-top:8px">Prepara il carrello adesso: dalle 19:00 premi “Paga con carta” e arriva.</div>
+  </td></tr>
+  <tr><td style="padding:22px 0 6px"><div style="font-size:20px;font-weight:bold">🔥 I più ordinati</div>
+    <div style="font-size:14px;color:#76605A;margin-top:2px">Tocca un dolce: lo mettiamo nel carrello e vai dritto alla cassa.</div></td></tr>
+  <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join('')}</table></td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #EADFD6;border-radius:16px"><tr><td style="padding:14px 16px;font-size:14px;line-height:1.6">
+      🛵 Consegna a Lodi e dintorni: <b>1 €</b>, <b>gratis sopra 30 €</b><br>
+      💳 Paghi con carta, Apple Pay o Google Pay<br>
+      🕖 Ordini aperti dalle 19:00 fino alle 2:00
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:20px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
+    Ricevi questa email perché hai acconsentito a ricevere offerte da Cor Duls.<br>
+    <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+Deno.serve(handler(async (req) => {
+  const secret = Deno.env.get('CRON_SECRET');
+  if (!secret || req.headers.get('x-cron-secret') !== secret) throw new HttpError('Non autorizzato', 401);
+  const body = await req.json().catch(() => ({}));
+  const campaign = String(body.campaign ?? '');
+  const cfg = CAMPAIGNS[campaign];
+  if (!cfg) throw new HttpError('Campagna sconosciuta', 400);
+  const apiKey = Deno.env.get('RESEND_API_KEY');
+  if (!apiKey) throw new HttpError('Email non configurate', 500);
+
+  const { data: bestRaw } = await admin.rpc('best_sellers', { p_limit: 12 });
+  const best = pickBest((bestRaw ?? []) as Best[]);
+
+  // destinatari: iscritti con il consenso + ospiti con il consenso non disiscritti
+  type R = { email: string; name: string | null };
+  let recipients: R[] = [];
+  const testTo = normEmail(body.test_to);
+  if (testTo) {
+    if (!validEmail(testTo)) throw new HttpError('Email di prova non valida', 400);
+    recipients = [{ email: testTo, name: String(body.test_name ?? '') || null }];
+  } else {
+    const { data: profiles } = await admin.from('profiles').select('email, full_name').eq('marketing_consent', true).not('email', 'is', null);
+    const { data: guests } = await admin.from('guest_contacts').select('email, name').eq('marketing_consent', true).is('unsubscribed_at', null);
+    const map = new Map<string, R>();
+    for (const p of profiles ?? []) { const e = normEmail(p.email); if (validEmail(e)) map.set(e, { email: e, name: p.full_name }); }
+    for (const g of guests ?? []) { const e = normEmail(g.email); if (validEmail(e) && !map.has(e)) map.set(e, { email: e, name: g.name }); }
+    const { data: done } = await admin.from('campaign_sends').select('email').eq('campaign', campaign);
+    const sent = new Set((done ?? []).map((d) => d.email));
+    recipients = [...map.values()].filter((r) => !sent.has(r.email));
+  }
+
+  let ok = 0; const errors: string[] = [];
+  for (let i = 0; i < recipients.length; i += 50) {
+    const chunk = recipients.slice(i, i + 50);
+    const emails = await Promise.all(chunk.map(async (r) => {
+      const first = (r.name ?? '').trim().split(/\s+/)[0].slice(0, 30);
+      const unsub = await unsubscribeLink(r.email);
+      return {
+        from: FROM, to: [r.email],
+        subject: `${testTo ? '[PROVA] ' : ''}${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`,
+        html: await render(campaign, cfg, best, first, r.email),
+        headers: { 'List-Unsubscribe': `<${unsub}>` },
+      };
+    }));
+    const res = await fetch('https://api.resend.com/emails/batch', {
+      method: 'POST', headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(emails),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) { errors.push(`${res.status} ${JSON.stringify(out).slice(0, 200)}`); continue; }
+    ok += chunk.length;
+    if (!testTo) {
+      const ids = (out.data ?? []) as { id: string }[];
+      await admin.from('campaign_sends').upsert(chunk.map((r, j) => ({ campaign, email: r.email, resend_id: ids[j]?.id ?? null })), { onConflict: 'campaign,email' });
+    }
+  }
+  console.log('campagna', campaign, testTo ? 'prova' : 'invio', ok, errors);
+  return json({ sent: ok, recipients: recipients.length, errors });
+}));
