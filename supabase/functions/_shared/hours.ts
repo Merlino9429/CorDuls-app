@@ -18,12 +18,22 @@ const DOW = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 const DOW_LONG = ['domenica', 'lunedì', 'martedì', 'mercoledì', 'giovedì', 'venerdì', 'sabato'];
 const MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
-const fmt = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-});
+let fmt: Intl.DateTimeFormat | null = null;
+function getFmt() {
+  // creato solo quando serve (alcuni browser vecchi non conoscono tutte le opzioni)
+  if (!fmt) {
+    try {
+      fmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    } catch {
+      fmt = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+    }
+  }
+  return fmt;
+}
 /** data e ora a Roma */
 export function romeParts(t: number) {
-  const p = Object.fromEntries(fmt.formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  const p: Record<string, string> = {};
+  for (const x of getFmt().formatToParts(new Date(t))) p[x.type] = x.value;
   const y = +p.year, m = +p.month, d = +p.day;
   return { y, m, d, h: +p.hour % 24, mi: +p.minute, dow: new Date(Date.UTC(y, m - 1, d)).getUTCDay(), date: `${p.year}-${p.month}-${p.day}` };
 }

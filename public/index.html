@@ -19,6 +19,34 @@
       body { overflow: hidden; }
       #root { display: flex; height: 100%; flex: 1; }
     </style>
+    <script>
+      // Se l'app non parte (pagina bianca) ci arriva l'errore e il cliente vede un pulsante per ricaricare.
+      (function () {
+        var sent = 0;
+        function report(msg, src) {
+          if (sent++ > 3) return;
+          try {
+            fetch('https://tntoxnrgdqaiwvudmtzt.supabase.co/rest/v1/app_events', {
+              method: 'POST', keepalive: true,
+              headers: { 'Content-Type': 'application/json', apikey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRudG94bnJnZHFhaXd2dWRtdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNzQzMjMsImV4cCI6MjExMDg1MDMyM30.__vI-u-tPvEa2tsuDMqUC--K_xEQ9cxRKsjNRbeUifY', Authorization: 'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRudG94bnJnZHFhaXd2dWRtdHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTUyNzQzMjMsImV4cCI6MjExMDg1MDMyM30.__vI-u-tPvEa2tsuDMqUC--K_xEQ9cxRKsjNRbeUifY', Prefer: 'return=minimal' },
+              body: JSON.stringify({ event: 'js_error', session_id: 'err', props: { msg: String(msg).slice(0, 300), src: String(src || '').slice(0, 200), path: location.pathname, ua: navigator.userAgent.slice(0, 200) } })
+            }).catch(function () {});
+          } catch (e) {}
+        }
+        window.__reportError = report;
+        window.addEventListener('error', function (e) { report(e.message || 'error', (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || '')); });
+        window.addEventListener('unhandledrejection', function (e) { var r = e.reason; report('promise: ' + (r && r.message ? r.message : r), r && r.stack ? r.stack.slice(0, 200) : ''); });
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.innerText.trim().length < 2) {
+            report('pagina bianca dopo 12s', '');
+            root.innerHTML = '<div style="margin:auto;text-align:center;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#2B1611;padding:24px">'
+              + '<div style="font-size:42px">🧇</div><div style="font-size:18px;font-weight:700;margin:8px 0">L\'app non si è caricata</div>'
+              + '<button onclick="location.reload()" style="background:#A9458F;color:#fff;border:0;border-radius:999px;padding:14px 28px;font-size:16px;font-weight:700">Ricarica</button></div>';
+          }
+        }, 12000);
+      })();
+    </script>
   </head>
   <body>
     <noscript>Per usare Cor Duls attiva JavaScript nel browser.</noscript>

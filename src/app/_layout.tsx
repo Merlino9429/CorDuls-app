@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { Platform } from 'react-native';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { Colors } from '@/constants/theme';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { CartProvider } from '@/lib/cart';
@@ -52,6 +52,23 @@ function PushBridge() {
   }, []);
 
   return null;
+}
+
+/** Errore durante la visualizzazione: lo registriamo e mostriamo "Riprova" invece della pagina bianca. */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  useEffect(() => {
+    const w = globalThis as unknown as { __reportError?: (m: string, s: string) => void };
+    w.__reportError?.(`render: ${error.message}`, (error.stack ?? '').slice(0, 200));
+  }, [error]);
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#FBF8F2' }}>
+      <Text style={{ fontSize: 40 }}>🧇</Text>
+      <Text style={{ fontSize: 18, fontWeight: '700', color: '#2B1611', marginVertical: 8, textAlign: 'center' }}>Qualcosa è andato storto</Text>
+      <Pressable onPress={() => { retry(); }} style={{ backgroundColor: '#A9458F', borderRadius: 999, paddingVertical: 14, paddingHorizontal: 28 }}>
+        <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>Riprova</Text>
+      </Pressable>
+    </View>
+  );
 }
 
 export default function RootLayout() {
