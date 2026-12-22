@@ -92,6 +92,11 @@ export default function ProductScreen() {
       {product.image_url ? (
         <Image source={{ uri: product.image_url }} style={{ width: '100%', aspectRatio: 4 / 3, borderRadius: Radius.lg, marginBottom: Spacing.lg }} contentFit="cover" />
       ) : null}
+      {product.badge ? (
+        <View style={{ alignSelf: 'flex-start', backgroundColor: '#2B1611', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, marginBottom: 6 }}>
+          <Text style={{ color: '#F5D27A', fontWeight: '900', fontSize: 13, letterSpacing: 1.5 }}>✨ {product.badge.toUpperCase()}</Text>
+        </View>
+      ) : null}
       <Text style={{ fontSize: 26, fontWeight: '800', color: Colors.text }}>{product.name}</Text>
       <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary, marginVertical: Spacing.sm }}>{formatPrice(product.price_cents)}</Text>
       {product.description ? <Muted style={{ fontSize: 16, marginBottom: Spacing.md }}>{product.description}</Muted> : null}

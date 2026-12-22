@@ -143,6 +143,9 @@ export default function MenuScreen() {
             <Thumb uri={e.item.image_url} size={84} />
             <View style={{ flex: 1, justifyContent: 'space-between' }}>
               <View>
+                {e.kind === 'product' && e.item.badge ? (
+                  <View style={s.tag}><Text style={s.tagText}>✨ {e.item.badge.toUpperCase()}</Text></View>
+                ) : null}
                 <Text style={s.name}>{e.kind === 'combo' ? '⭐ ' : ''}{e.item.name}</Text>
                 {e.item.description ? <Muted style={{ marginTop: 2 }}>{e.item.description}</Muted> : null}
                 {e.kind === 'combo' && e.item.combo_items?.length ? (
@@ -166,6 +169,8 @@ export default function MenuScreen() {
 }
 
 const s = StyleSheet.create({
+  tag: { alignSelf: 'flex-start', backgroundColor: '#2B1611', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3, marginBottom: 4 },
+  tagText: { color: '#F5D27A', fontWeight: '900', fontSize: 11, letterSpacing: 1 },
   promo: { width: 300, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, backgroundColor: Colors.primary, borderRadius: Radius.lg, padding: Spacing.md },
   promoTitle: { color: '#fff', fontWeight: '800', fontSize: 16 },
   promoText: { color: '#fff', opacity: 0.9, fontSize: 13 },

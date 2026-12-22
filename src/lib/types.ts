@@ -30,6 +30,8 @@ export interface Product {
   available: boolean;
   featured: boolean;
   sort_order: number;
+  /** etichetta sul prodotto, es. "Limited edition" */
+  badge?: string | null;
   /** pezzi a magazzino (null = illimitati) */
   stock?: number | null;
   /** ogni N pezzi, 1 in omaggio */

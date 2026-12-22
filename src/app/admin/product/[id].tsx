@@ -27,6 +27,7 @@ export default function EditProduct() {
   const [stock, setStock] = useState('');
   const [stockLoaded, setStockLoaded] = useState('');
   const [bonusEvery, setBonusEvery] = useState('');
+  const [badge, setBadge] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -39,7 +40,7 @@ export default function EditProduct() {
           setName(p.name); setDescription(p.description ?? ''); setPrice(centsToInput(p.price_cents));
           setAllergens(p.allergens ?? ''); setCategoryId(p.category_id); setImageUrl(p.image_url);
           setAvailable(p.available); setFeatured(p.featured); setSortOrder(String(p.sort_order));
-          setStock(p.stock != null ? String(p.stock) : ''); setStockLoaded(p.stock != null ? String(p.stock) : ''); setBonusEvery(p.bonus_every ? String(p.bonus_every) : '');
+          setStock(p.stock != null ? String(p.stock) : ''); setStockLoaded(p.stock != null ? String(p.stock) : ''); setBonusEvery(p.bonus_every ? String(p.bonus_every) : ''); setBadge(p.badge ?? '');
         }
         setLoaded(true);
       });
@@ -56,6 +57,7 @@ export default function EditProduct() {
       name: name.trim(), description: description.trim() || null, price_cents: cents,
       allergens: allergens.trim() || null, category_id: categoryId, image_url: imageUrl,
       available, featured, sort_order: parseInt(sortOrder, 10) || 0,
+      badge: badge.trim().slice(0, 30) || null,
       bonus_every: parseInt(bonusEvery, 10) > 0 ? parseInt(bonusEvery, 10) : null,
       // il magazzino si salva solo se l'hai cambiato (intanto gli ordini lo fanno scendere)
       ...(stock.trim() !== stockLoaded ? { stock: stock.trim() === '' ? null : Math.max(0, parseInt(stock, 10) || 0) } : {}),
@@ -100,6 +102,7 @@ export default function EditProduct() {
         ))}
       </Row>
 
+      <Field label="Etichetta" value={badge} onChangeText={setBadge} placeholder="Es. Limited edition (vuoto = nessuna)" maxLength={30} />
       <Field label="Pezzi a magazzino" value={stock} onChangeText={setStock} keyboardType="number-pad" placeholder="Vuoto = illimitati" />
       {stockLoaded !== '' ? <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Scendono da soli a ogni ordine (omaggi compresi). A 0 il prodotto sparisce dal menu.</Muted> : null}
       <Field label="Omaggio: 1 ogni … pezzi" value={bonusEvery} onChangeText={setBonusEvery} keyboardType="number-pad" placeholder="Vuoto = nessun omaggio" />
