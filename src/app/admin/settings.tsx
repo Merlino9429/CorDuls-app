@@ -133,7 +133,7 @@ export default function AdminSettings() {
 
       <Subtitle>Alexa</Subtitle>
       <ToggleRow label="Annuncia i nuovi ordini su Alexa" hint="L'Echo dice numero, nome, consegna o ritiro, totale e orario (tramite Voice Monkey)" value={!!s.alexa_enabled} onChange={(v) => set('alexa_enabled', v)} />
-      <Field label="Nome del dispositivo in Voice Monkey" value={s.alexa_device ?? ''} onChangeText={(v) => set('alexa_device', v)} autoCapitalize="none" placeholder="Es. laboratorio" />
+      <Field label="Nome dello Speaker in Voice Monkey" value={s.alexa_device ?? ''} onChangeText={(v) => set('alexa_device', v)} autoCapitalize="none" placeholder="Es. laboratorio" />
       <Button title="🔊 Prova annuncio" variant="secondary" loading={testing} onPress={async () => {
         if (!s.alexa_device?.trim()) { showAlert('Alexa', 'Scrivi prima il nome del dispositivo creato in Voice Monkey.'); return; }
         setTesting(true);

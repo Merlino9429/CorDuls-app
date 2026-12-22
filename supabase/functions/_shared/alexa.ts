@@ -3,24 +3,60 @@
 import { admin } from './clients.ts';
 import { whenLabel } from './hours.ts';
 
-export async function announce(text: string, deviceOverride?: string) {
-  const token = (Deno.env.get('VOICEMONKEY_TOKEN') ?? Deno.env.get('Voicemonkey_token') ?? '').trim();
+const API = 'https://api-v3.voicemonkey.io';
+const tokenOf = () => (Deno.env.get('VOICEMONKEY_TOKEN') ?? Deno.env.get('Voicemonkey_token') ?? '').trim();
+
+async function vm(path: string, init: RequestInit = {}) {
+  const token = tokenOf();
   if (!token) throw new Error('Token di Voice Monkey non impostato (secret VOICEMONKEY_TOKEN).');
-  let device = deviceOverride;
-  if (!device) {
-    const { data: s } = await admin.from('store_settings').select('alexa_device').eq('id', 1).single();
-    device = s?.alexa_device ?? '';
+  const res = await fetch(`${API}${path}`, {
+    ...init, signal: AbortSignal.timeout(8000),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+  });
+  const text = await res.text();
+  let body: Record<string, unknown> = {};
+  try { body = JSON.parse(text); } catch { /* risposta non JSON */ }
+  if (!res.ok || body.success === false) {
+    const err = String(body.error ?? text).slice(0, 160);
+    const it: Record<string, string> = {
+      INVALID_TOKEN: 'Voice Monkey non riconosce il token: controlla di aver copiato quello giusto.',
+      USER_NOT_FOUND: 'Il token non è collegato a un account Voice Monkey.',
+      UNAUTHORIZED: 'Token di Voice Monkey mancante.',
+    };
+    throw new Error(it[err] ?? `Voice Monkey ${res.status}: ${err}`);
   }
-  if (!device) throw new Error('Nome del dispositivo Voice Monkey mancante.');
-  const url = new URL('https://api-v2.voicemonkey.io/announcement');
-  url.searchParams.set('token', token);
-  url.searchParams.set('device', device);
-  url.searchParams.set('text', text);
-  url.searchParams.set('language', 'it-IT');
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  const body = await res.text();
-  if (!res.ok || /"success"\s*:\s*false/.test(body)) throw new Error(`Voice Monkey ${res.status}: ${body.slice(0, 200)}`);
-  return body.slice(0, 200);
+  return body;
+}
+
+/** Dispositivi Voice Monkey dell'account (id, nome, tipo). */
+export async function listDevices() {
+  const body = await vm('/devices');
+  return (body.data ?? []) as { id: string; name: string; capability: string }[];
+}
+
+/** Dal nome scritto in Admin (o dall'id) all'id del dispositivo "Speaker". */
+async function resolveDevice(wanted: string) {
+  const list = (await listDevices()).filter((d) => d.capability === 'speakers');
+  const w = wanted.trim().toLowerCase();
+  const hit = list.find((d) => d.id.toLowerCase() === w) ?? list.find((d) => d.name.trim().toLowerCase() === w)
+    ?? (list.length === 1 ? list[0] : undefined);
+  if (!hit) {
+    throw new Error(list.length
+      ? `Dispositivo "${wanted}" non trovato su Voice Monkey. Dispositivi disponibili: ${list.map((d) => d.name).join(', ')}.`
+      : 'Su Voice Monkey non c\'è ancora nessun dispositivo "Speaker": aggiungilo dalla sezione Devices.');
+  }
+  return hit.id;
+}
+
+export async function announce(text: string, deviceOverride?: string) {
+  let wanted = deviceOverride;
+  if (!wanted) {
+    const { data: s } = await admin.from('store_settings').select('alexa_device').eq('id', 1).single();
+    wanted = s?.alexa_device ?? '';
+  }
+  const device = await resolveDevice(wanted ?? '');
+  await vm('/announce', { method: 'POST', body: JSON.stringify({ token: tokenOf(), device, speech: text, language: 'it-IT' }) });
+  return device;
 }
 
 const euro = (c: number) => {
