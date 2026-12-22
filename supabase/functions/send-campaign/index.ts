@@ -7,9 +7,80 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
 import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
 
-const CAMPAIGNS: Record<string, { code: string; percent: number }> = {
+type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' };
+const CAMPAIGNS: Record<string, Cfg> = {
   'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
+  'panettoncini-22-12': { code: '', percent: 0, kind: 'panettoncini' },
 };
+const PANETTONCINO = 'a1dd9786-0ca8-4956-9ca6-8cef25c3b588';
+
+// ---- DEM panettoncini: limited edition, 1 in omaggio ogni 5, consegne fino al 24 alle 20:00 ----
+async function renderPanettoncini(campaign: string, first: string, email: string, p: { stock: number | null; image_url: string | null; gallery: { url: string; caption?: string; option_id?: string }[] | null }) {
+  const page = `${SITE}/product/${PANETTONCINO}?${utm(campaign, 'bottone')}`;
+  const unsub = await unsubscribeLink(email);
+  const gal = (p.gallery ?? []).slice(0, 6);
+  const cell = (g: { url: string; caption?: string }) => `<td class="col" width="33%" valign="top" style="padding:5px">
+    <a href="${esc(`${SITE}/product/${PANETTONCINO}?${utm(campaign, 'gusto')}`)}" style="text-decoration:none;color:#2B1611;display:block;background:#fff;border:1px solid #EADFD6;border-radius:14px;overflow:hidden">
+      <img src="${esc(g.url)}" width="170" alt="${esc(g.caption ?? '')}" class="gimg" style="display:block;width:100%;height:150px;object-fit:cover;border:0">
+      <div style="padding:7px 6px;font-size:13px;font-weight:bold;text-align:center;line-height:1.2">${esc(g.caption ?? '')}</div>
+    </a></td>`;
+  const rows: string[] = [];
+  for (let i = 0; i < gal.length; i += 3) rows.push(`<tr>${gal.slice(i, i + 3).map(cell).join('')}</tr>`);
+  const hello = first ? `Ciao ${esc(first)},` : 'Ciao,';
+  const left = p.stock != null && p.stock > 0 && p.stock <= 40 ? `Ne abbiamo solo <b>${p.stock}</b>: quando finiscono, finiscono.` : 'Pochi pezzi: quando finiscono, finiscono.';
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>Panettoncini limited edition</title>
+<style>@media (max-width:520px){ .col{padding:3px!important} .hero h1{font-size:28px!important} .gimg{height:105px!important} }</style></head>
+<body style="margin:0;padding:0;background:#FBF8F2">
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Panettoncini artigianali in 9 gusti: ogni 5, uno te lo regaliamo noi. Consegne fino al 24 dicembre alle 20:00.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <tr><td align="center" style="padding:4px 0 14px">
+    <img src="${SITE}/icons/icon-192.png" width="64" height="64" alt="Cor Duls" style="display:block;border-radius:16px;border:0">
+    <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
+  </td></tr>
+  <tr><td style="background:#2B1611;border-radius:22px;overflow:hidden;padding:0">
+    ${p.image_url ? `<a href="${esc(page)}"><img src="${esc(p.image_url)}" width="560" alt="Panettoncino" style="display:block;width:100%;height:auto;border:0;border-radius:22px 22px 0 0"></a>` : ''}
+    <div class="hero" style="padding:22px 24px 26px;text-align:center;color:#fff">
+      <div style="display:inline-block;background:#F5D27A;color:#2B1611;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">✨ LIMITED EDITION</div>
+      <div style="font-size:14px;margin-top:14px;opacity:.85">${hello}</div>
+      <h1 style="margin:6px 0 10px;font-size:32px;line-height:1.15;color:#fff">Sono arrivati<br>i Panettoncini 🎄</h1>
+      <p style="margin:0;font-size:16px;line-height:1.45;color:#F3E6DE">Artigianali, glassati e decorati a mano in 9 gusti.<br>Mixali come vuoi: <b style="color:#F5D27A">10 € l'uno</b>.</p>
+    </div>
+  </td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:2px dashed #A9458F;border-radius:18px"><tr><td align="center" style="padding:18px 16px">
+      <div style="font-size:12px;letter-spacing:2px;color:#76605A;font-weight:bold">IL NOSTRO REGALO</div>
+      <div style="font-size:30px;font-weight:900;color:#A9458F;line-height:1.15;margin:6px 0">Ogni 5, 1 è in omaggio 🎁</div>
+      <div style="font-size:14px;color:#76605A;line-height:1.45">Ne prendi 5, te ne portiamo 6. Ne prendi 10, te ne portiamo 12.<br>Lo aggiungiamo noi in automatico.</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td style="padding:14px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#A9458F;border-radius:18px"><tr><td align="center" style="padding:16px;color:#fff">
+      <div style="font-size:20px;font-weight:900">🛵 Consegniamo fino al 24 dicembre alle 20:00</div>
+      <div style="font-size:14px;margin-top:4px;opacity:.95">Il regalo perfetto per la Vigilia, direttamente a casa tua. ${left}</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 0 6px">
+    <a href="${esc(page)}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;font-size:18px;padding:16px 40px;border-radius:999px;display:inline-block">Scegli i tuoi gusti</a>
+  </td></tr>
+  <tr><td style="padding:20px 0 6px"><div style="font-size:20px;font-weight:bold">I gusti</div>
+    <div style="font-size:14px;color:#76605A;margin-top:2px">Happy Hippo · Kinder Bueno White · Kinder Bueno Classico · Nutella Cookies · Oreo · Tortionata Lodigiana · Raffaello · Pistacchio · Lotus</div></td></tr>
+  <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join('')}</table></td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #EADFD6;border-radius:16px"><tr><td style="padding:14px 16px;font-size:14px;line-height:1.6">
+      🛵 Consegna a Lodi e dintorni: <b>1 €</b>, <b>gratis sopra 30 €</b><br>
+      💳 Paghi con carta, Apple Pay o Google Pay<br>
+      🎄 Ultime consegne: <b>giovedì 24 dicembre entro le 20:00</b>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:20px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
+    Ricevi questa email perché hai acconsentito a ricevere offerte da Cor Duls.<br>
+    <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
 
 interface Best { product_id: string; product_name: string; option_id: string | null; option_name: string | null; image_url: string | null; price_cents: number; sold: number }
 
@@ -105,8 +176,11 @@ Deno.serve(handler(async (req) => {
   const apiKey = Deno.env.get('RESEND_API_KEY');
   if (!apiKey) throw new HttpError('Email non configurate', 500);
 
-  const { data: bestRaw } = await admin.rpc('best_sellers', { p_limit: 12 });
+  const { data: bestRaw } = cfg.kind === 'panettoncini' ? { data: [] } : await admin.rpc('best_sellers', { p_limit: 12 });
   const best = pickBest((bestRaw ?? []) as Best[]);
+  const { data: pan } = cfg.kind === 'panettoncini'
+    ? await admin.from('products').select('stock,image_url,gallery').eq('id', PANETTONCINO).maybeSingle()
+    : { data: null };
 
   // destinatari: iscritti con il consenso + ospiti con il consenso non disiscritti
   type R = { email: string; name: string | null };
@@ -134,8 +208,12 @@ Deno.serve(handler(async (req) => {
       const unsub = await unsubscribeLink(r.email);
       return {
         from: FROM, to: [r.email],
-        subject: `${testTo ? '[PROVA] ' : ''}${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`,
-        html: await render(campaign, cfg, best, first, r.email),
+        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'panettoncini'
+          ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
+          : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
+        html: cfg.kind === 'panettoncini' && pan
+          ? await renderPanettoncini(campaign, first, r.email, pan as Parameters<typeof renderPanettoncini>[3])
+          : await render(campaign, cfg, best, first, r.email),
         headers: { 'List-Unsubscribe': `<${unsub}>` },
       };
     }));
