@@ -4,7 +4,7 @@ import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { OrderStatusBadge } from '@/components/OrderStatusBadge';
 import { Badge, Card, Empty, Muted, Row, Segmented } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
-import { ACTIVE_STATUSES, formatPrice, formatTime } from '@/lib/format';
+import { ACTIVE_STATUSES, formatPrice, formatTime, formatWhen } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Order } from '@/lib/types';
 
@@ -56,7 +56,7 @@ export default function AdminOrders() {
             </Row>
           </Row>
           <Text style={{ color: Colors.text, fontWeight: '600', marginTop: 2 }}>
-            {o.fulfillment === 'delivery' ? '🛵' : '🛍️'} {o.customer_name} · {o.scheduled_for ? `ore ${formatTime(o.scheduled_for)}` : 'prima possibile'}
+            {o.fulfillment === 'delivery' ? '🛵' : '🛍️'} {o.customer_name} · {o.scheduled_for ? formatWhen(o.scheduled_for) : 'prima possibile'}
           </Text>
           <View style={{ marginTop: Spacing.xs }}>
             {o.order_items?.map((i) => <Muted key={i.id}>{i.quantity}× {i.item_type === 'combo' ? '⭐ ' : ''}{i.name}{i.options?.length ? ` + ${i.options.map((x) => x.name).join(', ')}` : ''}{i.notes ? ` (${i.notes})` : ''}</Muted>)}

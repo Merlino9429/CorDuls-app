@@ -5,6 +5,7 @@ import type { User } from 'npm:@supabase/supabase-js@2';
 import { guestOrderToken } from '../_shared/orderEmail.ts';
 import { distanceM, parsePoint } from '../_shared/geo.ts';
 import { normEmail, validEmail } from '../_shared/marketing.ts';
+import { type Hours, currentOrNext, hasHours, isOpenAt, validSlot, whenLabel } from '../_shared/hours.ts';
 import { handler, HttpError, json } from '../_shared/http.ts';
 import { notifyCustomer, notifyNewOrder } from '../_shared/orders.ts';
 import { createCheckout } from '../_shared/sumup.ts';
@@ -119,6 +120,22 @@ Deno.serve(handler(async (req) => {
     }).formatToParts(new Date(settings.orders_resume_at)).map((x) => [x.type, x.value]));
     const when = `${p.weekday} ${p.day} ${p.month} alle ${p.hour}:${p.minute}`;
     throw new HttpError(`Gli ordini riprenderanno ${when}`);
+  }
+  // ---- orari: aperto adesso, oppure preordine per un orario in cui siamo aperti ----
+  const hours = settings.hours as Hours | null;
+  if (hasHours(hours)) {
+    const now = Date.now();
+    const maxDays = settings.preorder_days ?? 5;
+    if (scheduledFor) {
+      if (!validSlot(hours, new Date(scheduledFor).getTime(), now, settings.prep_time_minutes ?? 0, maxDays)) {
+        throw new HttpError(`L'orario scelto non è più disponibile: scegline un altro (puoi ordinare fino a ${maxDays} giorni prima).`);
+      }
+    } else if (!isOpenAt(hours, now)) {
+      const next = currentOrNext(hours, now);
+      throw new HttpError(next
+        ? `Ora siamo chiusi: riapriamo ${whenLabel(next.start, now)}. Scegli un orario per preordinare.`
+        : 'Al momento siamo chiusi.');
+    }
   }
   if (body.fulfillment === 'pickup' && !settings.pickup_enabled) throw new HttpError('Il ritiro non è disponibile');
   if (body.fulfillment === 'delivery' && !bar && !settings.delivery_enabled) throw new HttpError('La consegna non è disponibile');

@@ -10,6 +10,7 @@ import { DeliveryInfo } from '@/components/DeliveryInfo';
 import { BestSellers } from '@/components/BestSellers';
 import { savePromoCode } from '@/lib/promoLink';
 import { track } from '@/lib/track';
+import { storeStatus, nextOpenText } from '@/lib/storeStatus';
 import { formatPrice, ordersPausedText, visiblePromos } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Category, Combo, Product, Promotion, StoreSettings } from '@/lib/types';
@@ -107,6 +108,13 @@ export default function MenuScreen() {
             <Card style={{ backgroundColor: '#FFF1E0' }}>
               <Text style={{ fontWeight: '700', color: Colors.warning }}>Ordini momentaneamente chiusi</Text>
               {settings.opening_hours ? <Muted>{settings.opening_hours}</Muted> : null}
+            </Card>
+          ) : null}
+          {settings && settings.accepting_orders && !ordersPausedText(settings) && !storeStatus(settings).open ? (
+            <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
+              <Text style={{ fontWeight: '800', fontSize: 17, color: Colors.primaryDark }}>🌙 Ora siamo chiusi · {nextOpenText(storeStatus(settings).nextOpen).replace('Riapriamo', 'riapriamo')}</Text>
+              <Muted>Puoi già preordinare: scegli tu giorno e ora (fino a {settings.preorder_days ?? 5} giorni prima).</Muted>
+              <Muted style={{ marginTop: 4 }}>🕒 {storeStatus(settings).text}</Muted>
             </Card>
           ) : null}
 

@@ -6,6 +6,9 @@ import { supabase } from '@/lib/supabase';
 import { geocodeAddress } from '@/lib/geo';
 import type { StoreSettings } from '@/lib/types';
 import { showAlert } from '@/lib/alert';
+import { DraftHours, HoursEditor, fromDraft, toDraft } from '@/components/HoursEditor';
+import { hasHours, hoursText } from '@/lib/hours';
+import { nextOpenText, storeStatus } from '@/lib/storeStatus';
 
 export default function AdminSettings() {
   const [s, setS] = useState<StoreSettings | null>(null);
@@ -19,6 +22,8 @@ export default function AdminSettings() {
   const [resume, setResume] = useState('');
   const [maxKm, setMaxKm] = useState('');
   const [origAddress, setOrigAddress] = useState<string | null>(null);
+  const [draftHours, setDraftHours] = useState<DraftHours>(toDraft(null));
+  const [preDays, setPreDays] = useState('5');
 
   useEffect(() => {
     supabase.from('store_settings').select('*').eq('id', 1).single().then(({ data }) => {
@@ -34,6 +39,8 @@ export default function AdminSettings() {
         setResume(isoToRomeInput(st.orders_resume_at));
         setMaxKm(st.delivery_max_km != null ? String(st.delivery_max_km).replace('.', ',') : '');
         setOrigAddress(st.address);
+        setDraftHours(toDraft(st.hours));
+        setPreDays(String(st.preorder_days ?? 5));
       }
     });
   }, []);
@@ -46,6 +53,9 @@ export default function AdminSettings() {
     if (resumeIso === undefined) { showAlert('Data non valida', 'Scrivi la data così: 19/12/2026 17:30'); return; }
     const km = maxKm.trim() ? Number(maxKm.replace(',', '.')) : null;
     if (km !== null && !(km > 0)) { showAlert('Raggio non valido', 'Scrivi i km (es. 10) oppure lascia vuoto per nessun limite.'); return; }
+    const hours = fromDraft(draftHours);
+    if (typeof hours === 'string') { showAlert('Orari', hours); return; }
+    const pre = Math.min(14, Math.max(0, parseInt(preDays, 10) || 0));
     setSaving(true);
     // indirizzo del negozio cambiato: ricalcoliamo le coordinate (servono per il raggio di consegna)
     let coords: { store_lat: number | null; store_lng: number | null } | Record<string, never> = {};
@@ -55,7 +65,9 @@ export default function AdminSettings() {
       if (!pt && km) showAlert('Attenzione', 'Non trovo l\'indirizzo del negozio sulla mappa: il raggio di consegna non verrà controllato finché non lo correggi (via, numero, città).');
     }
     const { error } = await supabase.from('store_settings').update({
-      store_name: s.store_name, address: s.address, phone: s.phone, opening_hours: s.opening_hours,
+      store_name: s.store_name, address: s.address, phone: s.phone,
+      hours: hasHours(hours) ? hours : null, preorder_days: pre,
+      opening_hours: hasHours(hours) ? hoursText(hours) : s.opening_hours,
       accepting_orders: s.accepting_orders, orders_resume_at: resumeIso, orders_email: s.orders_email?.trim() || null, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
       cash_enabled: s.cash_enabled,
       card_payments_enabled: s.card_payments_enabled,
@@ -70,14 +82,19 @@ export default function AdminSettings() {
       // indirizzo cambiato: le coordinate del negozio vengono ricalcolate al prossimo ordine
       ...coords,
     }).eq('id', 1);
-    if (!error) setOrigAddress(s.address);
+    if (!error) { setOrigAddress(s.address); setS({ ...s, hours: hasHours(hours) ? hours : null, preorder_days: pre }); setDraftHours(toDraft(hours)); }
     setSaving(false);
     showAlert(error ? 'Errore' : 'Salvato', error ? error.message : 'Impostazioni aggiornate.');
   };
 
   return (
     <Screen>
-      <ToggleRow label="Accetto ordini" hint="Disattiva per chiudere temporaneamente gli ordini" value={s.accepting_orders} onChange={(v) => set('accepting_orders', v)} />
+      <ToggleRow label="Accetto ordini" hint="Interruttore generale: con gli orari impostati l'app apre e chiude da sola. Spegnilo solo per una chiusura straordinaria." value={s.accepting_orders} onChange={(v) => set('accepting_orders', v)} />
+      {s.accepting_orders && hasHours(s.hours) ? (
+        <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>
+          {storeStatus(s).open ? '🟢 Adesso siamo aperti: si ordina per subito o si programma.' : `🌙 Adesso siamo chiusi (${nextOpenText(storeStatus(s).nextOpen).toLowerCase()}): si possono fare solo preordini.`}
+        </Muted>
+      ) : null}
       <Field label="Ordini in pausa fino al (gg/mm/aaaa hh:mm)" value={resume} onChangeText={setResume} placeholder="Es. 19/12/2026 17:30 — vuoto = nessuna pausa" />
       <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>
         {ordersPausedText({ orders_resume_at: romeInputToIso(resume) ?? null })
@@ -92,7 +109,10 @@ export default function AdminSettings() {
       <Field label="Nome" value={s.store_name} onChangeText={(v) => set('store_name', v)} />
       <Field label="Indirizzo" value={s.address ?? ''} onChangeText={(v) => set('address', v)} />
       <Field label="Telefono" value={s.phone ?? ''} onChangeText={(v) => set('phone', v)} keyboardType="phone-pad" />
-      <Field label="Orari" value={s.opening_hours ?? ''} onChangeText={(v) => set('opening_hours', v)} multiline placeholder="Lun–Sab 7:00–19:30" />
+      <Subtitle>Orari di apertura</Subtitle>
+      <Muted style={{ marginBottom: Spacing.sm }}>Gli ordini si aprono e si chiudono da soli con questi orari. Quando siete chiusi i clienti possono preordinare.</Muted>
+      <HoursEditor value={draftHours} onChange={setDraftHours} />
+      <Field label="Preordini: fino a quanti giorni prima" value={preDays} onChangeText={setPreDays} keyboardType="number-pad" placeholder="5" />
       <Field label="Tempo di preparazione (minuti)" value={prep} onChangeText={setPrep} keyboardType="number-pad" />
 
       <Subtitle>Ritiro e consegna</Subtitle>

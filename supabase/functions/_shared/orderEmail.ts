@@ -1,3 +1,4 @@
+import { whenLabel } from './hours.ts';
 // Email al negozio per ogni nuovo ordine, con il pulsante "In preparazione".
 // Il pulsante apre corduls.it/ordine-rapido con un token firmato (HMAC) valido solo per quell'ordine:
 // funziona anche senza aver fatto l'accesso, ma serve comunque premere il pulsante nella pagina
@@ -73,9 +74,7 @@ export async function emailNewOrder(orderId: string) {
 
   const link = await quickLink(o.id);
   const delivery = o.fulfillment === 'delivery';
-  const when = o.scheduled_for
-    ? new Date(o.scheduled_for).toLocaleTimeString('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' })
-    : 'prima possibile';
+  const when = o.scheduled_for ? `📅 ${whenLabel(new Date(o.scheduled_for).getTime())}` : 'prima possibile';
   const items = ((o.order_items ?? []) as Item[]).map((it) => `
       <tr><td style="padding:6px 0;font-size:15px"><b>${it.quantity}× ${esc(it.name)}</b>${it.item_type === 'combo' ? ' ⭐' : ''}
         ${it.options?.length ? `<br><span style="color:#76605A;font-size:13px">+ ${it.options.map((x) => esc(x.name)).join(', ')}</span>` : ''}
@@ -87,7 +86,7 @@ export async function emailNewOrder(orderId: string) {
   <div style="max-width:520px;margin:0 auto;background:#fff;border-radius:18px;padding:24px 20px;border:1px solid #EADFD6">
     <div style="font-size:13px;letter-spacing:1px;color:#A9458F;font-weight:bold">NUOVO ORDINE DALL'APP</div>
     <h1 style="margin:4px 0 4px;font-size:30px">#${o.number} · ${delivery ? '🛵 Consegna' : '🛍️ Ritiro'}</h1>
-    <p style="margin:0 0 16px;font-size:16px">Per le <b>${when}</b> · <b>${eur(o.total_cents)}</b> · ${o.paid ? '💳 <b style="color:#2E8B57">già pagato</b>' : '💶 <b>da incassare</b>'}</p>
+    <p style="margin:0 0 16px;font-size:16px">Quando: <b>${when}</b> · <b>${eur(o.total_cents)}</b> · ${o.paid ? '💳 <b style="color:#2E8B57">già pagato</b>' : '💶 <b>da incassare</b>'}</p>
     <p style="text-align:center;margin:0 0 20px"><a href="${link}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;font-size:18px;padding:16px 36px;border-radius:999px;display:inline-block">👩‍🍳 In preparazione</a></p>
     ${delivery && o.address ? `<p style="text-align:center;margin:-8px 0 20px"><a href="${esc(navigationUrl(o.address))}" style="background:#ffffff;color:#A9458F;border:2px solid #A9458F;text-decoration:none;font-weight:bold;font-size:16px;padding:12px 28px;border-radius:999px;display:inline-block">🧭 Naviga verso l'indirizzo</a></p>` : ''}
     <table style="width:100%;border-collapse:collapse;border-top:1px solid #EADFD6;border-bottom:1px solid #EADFD6;margin:0 0 16px">${items}</table>

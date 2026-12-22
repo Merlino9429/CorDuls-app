@@ -6,7 +6,7 @@ import { OrderStatusBadge } from '@/components/OrderStatusBadge';
 import { Button, Card, Loading, Muted, Row, Screen } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { callFunction } from '@/lib/api';
-import { formatPrice, formatTime } from '@/lib/format';
+import { formatPrice, formatTime, formatWhen } from '@/lib/format';
 import { navigationUrl } from '@/lib/maps';
 import type { OrderStatus } from '@/lib/types';
 
@@ -64,7 +64,7 @@ export default function QuickOrderAction() {
         <OrderStatusBadge status={order.status} />
       </Row>
       <Text style={{ color: Colors.text, fontWeight: '700', marginBottom: Spacing.md }}>
-        {order.fulfillment === 'delivery' ? '🛵 Consegna' : '🛍️ Ritiro'} · {order.scheduled_for ? `ore ${formatTime(order.scheduled_for)}` : 'prima possibile'} · {formatPrice(order.total_cents)} · {order.paid ? 'pagato' : 'da incassare'}
+        {order.fulfillment === 'delivery' ? '🛵 Consegna' : '🛍️ Ritiro'} · {order.scheduled_for ? formatWhen(order.scheduled_for) : 'prima possibile'} · {formatPrice(order.total_cents)} · {order.paid ? 'pagato' : 'da incassare'}
       </Text>
 
       {justDone ? (

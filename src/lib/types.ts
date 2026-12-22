@@ -99,6 +99,10 @@ export interface StoreSettings {
   opening_hours: string | null;
   accepting_orders: boolean;
   orders_resume_at: string | null;
+  /** orari strutturati: apertura/chiusura automatica e preordini */
+  hours?: import('./hours').Hours | null;
+  /** fino a quanti giorni prima si può preordinare */
+  preorder_days?: number | null;
   orders_email: string | null;
   delivery_max_km: number | null;
   store_lat: number | null;

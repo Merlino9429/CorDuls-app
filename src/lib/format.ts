@@ -1,3 +1,4 @@
+import { romeTime, whenLabel } from './hours';
 import type { OrderStatus, Promotion } from './types';
 
 export const formatPrice = (cents: number) =>
@@ -20,6 +21,13 @@ export const formatDateTime = (iso: string) =>
 
 export const formatTime = (iso: string) =>
   new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+
+/** orario programmato: "ore 19:30" se è oggi, "📅 giovedì 24 dicembre alle 19:30" se è un preordine */
+export function formatWhen(iso: string, now = Date.now()) {
+  const t = new Date(iso).getTime();
+  const label = whenLabel(t, now);
+  return label.startsWith('oggi') ? `ore ${romeTime(t)}` : `📅 ${label}`;
+}
 
 export const STATUS_LABELS: Record<OrderStatus, string> = {
   pending_payment: 'In attesa di pagamento',

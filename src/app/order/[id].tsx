@@ -10,7 +10,7 @@ import { callFunction } from '@/lib/api';
 import { navigationUrl } from '@/lib/maps';
 import { useAuth } from '@/lib/auth';
 import { PENDING_PAYMENT_KEY, useCart } from '@/lib/cart';
-import { formatDateTime, formatPrice, formatTime, STATUS_LABELS } from '@/lib/format';
+import { formatDateTime, formatPrice, formatTime, STATUS_LABELS, formatWhen } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Order, OrderStatus } from '@/lib/types';
 import { showAlert } from '@/lib/alert';
@@ -119,7 +119,7 @@ export default function OrderScreen() {
       <Subtitle>Dettagli</Subtitle>
       <Card>
         <Text style={{ color: Colors.text, fontWeight: '700' }}>{order.fulfillment === 'delivery' ? '🛵 Consegna a domicilio' : '🛍️ Ritiro in negozio'}</Text>
-        <Muted>{order.scheduled_for ? `Per le ${formatTime(order.scheduled_for)}` : 'Prima possibile'}</Muted>
+        <Muted>{order.scheduled_for ? `Per ${formatWhen(order.scheduled_for).replace(/^ore /, 'le ')}` : 'Prima possibile'}</Muted>
         {order.address ? <Muted>📍 {order.address}</Muted> : null}
         <Muted>👤 {order.customer_name} · {order.phone}</Muted>
         <Muted>{order.payment_method === 'sumup' ? '💳 Carta' : '💶 Contanti'} · {order.paid ? 'Pagato' : 'Da pagare'}</Muted>
