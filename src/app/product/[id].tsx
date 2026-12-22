@@ -18,6 +18,8 @@ export default function ProductScreen() {
   const [groups, setGroups] = useState<ModifierGroup[]>([]);
   const [selected, setSelected] = useState<Record<string, string[]>>({}); // group_id -> option ids
   const [qty, setQty] = useState(1);
+  // più gusti insieme (es. panettoncini): quanti pezzi per ogni gusto
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState('');
   const [combos, setCombos] = useState<{ id: string; name: string; price_cents: number }[]>([]);
   const { add, lines } = useCart();
@@ -62,6 +64,18 @@ export default function ProductScreen() {
   const soldOut = product.stock != null && product.stock <= 0;
   const gallery = product.gallery ?? [];
   const flavorGroup = groups.find((g) => g.max_select === 1);
+  // prodotti a pezzi (magazzino o omaggio): si sceglie il numero per ogni gusto
+  const multi = !!flavorGroup && (product.bonus_every != null || product.stock != null);
+  const multiTotal = Object.values(counts).reduce((n, c) => n + c, 0);
+  const setCount = (optionId: string, n: number) => {
+    const next = Math.max(0, n);
+    if (limit != null && next > (counts[optionId] ?? 0) && multiTotal + 1 > limit) {
+      showAlert('Pezzi finiti', limit <= 0 ? 'Hai già nel carrello tutti i pezzi rimasti.' : `Ne puoi prendere al massimo ${limit}.`);
+      return;
+    }
+    setCounts((prev) => ({ ...prev, [optionId]: next }));
+  };
+  const freeAfter = product.bonus_every ? Math.floor((inCart + multiTotal) / product.bonus_every) - Math.floor(inCart / product.bonus_every) : 0;
 
   const toggle = (g: ModifierGroup, optionId: string) => {
     setSelected((prev) => {
@@ -73,7 +87,28 @@ export default function ProductScreen() {
     });
   };
 
+  const addMulti = () => {
+    if (!flavorGroup) return;
+    if (multiTotal === 0) { showAlert('Scegli i gusti', 'Indica quanti pezzi vuoi per ogni gusto.'); return; }
+    const missing = groups.find((g) => g.id !== flavorGroup.id && (selected[g.id]?.length ?? 0) < g.min_select);
+    if (missing) { showAlert('Manca una scelta', `Scegli ${missing.min_select === 1 ? 'un\'opzione' : `almeno ${missing.min_select} opzioni`} in "${missing.name}".`); return; }
+    if (limit != null && multiTotal > limit) { showAlert('Pezzi finiti', `Ne puoi prendere al massimo ${Math.max(limit, 0)}.`); return; }
+    const others = chosen.filter((o) => o.group !== flavorGroup.name);
+    for (const o of flavorGroup.modifier_options ?? []) {
+      const n = counts[o.id] ?? 0;
+      if (!n) continue;
+      const opts: CartOption[] = [...others, { id: o.id, group: flavorGroup.name, name: o.name, price_cents: o.price_cents + (flavorGroup.price_cents ?? 0) }];
+      add({
+        type: 'product', id: product.id, name: product.name, image_url: product.image_url,
+        price_cents: product.price_cents + opts.reduce((s2, x) => s2 + x.price_cents, 0),
+        notes: notes.trim() || undefined, options: opts, bonus_every: product.bonus_every ?? undefined,
+      }, n);
+    }
+    router.back();
+  };
+
   const addToCart = () => {
+    if (multi) { addMulti(); return; }
     const missing = groups.find((g) => (selected[g.id]?.length ?? 0) < g.min_select);
     if (missing) { showAlert('Manca una scelta', `Scegli ${missing.min_select === 1 ? 'un\'opzione' : `almeno ${missing.min_select} opzioni`} in "${missing.name}".`); return; }
     if (limit != null && qty > limit) {
@@ -128,29 +163,60 @@ export default function ProductScreen() {
           <Text style={{ fontSize: 17, fontWeight: '800', color: Colors.text, marginBottom: Spacing.sm }}>I gusti</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.md, paddingRight: Spacing.md }}>
             {gallery.map((g) => {
-              const on = !!(g.option_id && flavorGroup && selected[flavorGroup.id]?.includes(g.option_id));
+              const n = g.option_id ? counts[g.option_id] ?? 0 : 0;
+              const on = multi ? n > 0 : !!(g.option_id && flavorGroup && selected[flavorGroup.id]?.includes(g.option_id));
               return (
                 <Pressable
                   key={g.url}
                   accessibilityRole="button"
                   accessibilityLabel={g.caption ? `Scegli ${g.caption}` : 'Foto'}
-                  onPress={() => { if (g.option_id && flavorGroup) setSelected((prev) => ({ ...prev, [flavorGroup.id]: [g.option_id!] })); }}
+                  onPress={() => {
+                    if (!g.option_id || !flavorGroup) return;
+                    if (multi) setCount(g.option_id, (counts[g.option_id] ?? 0) + 1);
+                    else setSelected((prev) => ({ ...prev, [flavorGroup.id]: [g.option_id!] }));
+                  }}
                   style={{ width: 170, borderRadius: Radius.lg, overflow: 'hidden', borderWidth: 3, borderColor: on ? Colors.primary : 'transparent', backgroundColor: Colors.card }}>
                   <Image source={{ uri: g.url }} style={{ width: '100%', aspectRatio: 1 }} contentFit="cover" />
                   {g.caption ? (
                     <View style={{ padding: 8, backgroundColor: on ? Colors.primary : Colors.card }}>
-                      <Text style={{ fontWeight: '800', color: on ? '#fff' : Colors.text }} numberOfLines={1}>{on ? '✓ ' : ''}{g.caption}</Text>
+                      <Text style={{ fontWeight: '800', color: on ? '#fff' : Colors.text }} numberOfLines={1}>{multi && n > 0 ? `${n}× ` : on ? '✓ ' : ''}{g.caption}</Text>
                     </View>
                   ) : null}
                 </Pressable>
               );
             })}
           </ScrollView>
-          {flavorGroup ? <Muted style={{ marginTop: 6 }}>Tocca una foto per scegliere il gusto.</Muted> : null}
+          {flavorGroup ? <Muted style={{ marginTop: 6 }}>{multi ? 'Tocca una foto per aggiungerne uno di quel gusto.' : 'Tocca una foto per scegliere il gusto.'}</Muted> : null}
         </View>
       ) : null}
 
-      {groups.map((g) => {
+      {multi && flavorGroup ? (
+        <Card>
+          <Row style={{ justifyContent: 'space-between', marginBottom: Spacing.xs }}>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: Colors.text, flex: 1 }}>Quanti per gusto?</Text>
+            <Muted>Puoi mixare i gusti</Muted>
+          </Row>
+          {(flavorGroup.modifier_options ?? []).map((o) => {
+            const n = counts[o.id] ?? 0;
+            return (
+              <Row key={o.id} style={{ justifyContent: 'space-between', paddingVertical: 8, gap: Spacing.md }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 16, color: Colors.text, fontWeight: n > 0 ? '800' : '400' }}>{o.name}</Text>
+                  {o.price_cents ? <Muted>+ {formatPrice(o.price_cents)}</Muted> : null}
+                </View>
+                <QuantityStepper value={n} onChange={(v) => setCount(o.id, v)} min={0} />
+              </Row>
+            );
+          })}
+          {multiTotal > 0 ? (
+            <Text style={{ marginTop: Spacing.sm, fontWeight: '800', color: Colors.primaryDark }}>
+              {multiTotal} {multiTotal === 1 ? 'pezzo' : 'pezzi'}{freeAfter > 0 ? ` + ${freeAfter} in omaggio 🎁` : product.bonus_every ? ` · ancora ${product.bonus_every - ((inCart + multiTotal) % product.bonus_every)} per l'omaggio 🎁` : ''}
+            </Text>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {groups.filter((g) => !(multi && flavorGroup && g.id === flavorGroup.id)).map((g) => {
         const rule = g.min_select > 0
           ? (g.max_select === 1 ? 'Obbligatorio · scegline 1' : g.max_select ? `Obbligatorio · da ${g.min_select} a ${g.max_select}` : `Obbligatorio · almeno ${g.min_select}`)
           : (g.max_select === 1 ? 'Facoltativo · massimo 1' : g.max_select ? `Facoltativo · fino a ${g.max_select}` : 'Facoltativo');
@@ -188,9 +254,9 @@ export default function ProductScreen() {
       <Field label="Note (facoltative)" placeholder="Es. senza zucchero" value={notes} onChangeText={setNotes} maxLength={200} />
 
       <Row style={{ justifyContent: 'space-between', marginTop: Spacing.md }}>
-        <QuantityStepper value={qty} onChange={setQty} min={1} />
-        <View style={{ flex: 1, marginLeft: Spacing.lg }}>
-          <Button title={soldOut ? 'Esauriti' : `Aggiungi · ${formatPrice(unit * qty)}`} disabled={!product.available || soldOut || (limit != null && limit <= 0)} onPress={addToCart} />
+        {multi ? null : <QuantityStepper value={qty} onChange={setQty} min={1} />}
+        <View style={{ flex: 1, marginLeft: multi ? 0 : Spacing.lg }}>
+          <Button title={soldOut ? 'Esauriti' : multi ? `Aggiungi ${multiTotal || ''} · ${formatPrice(multiTotal * unit)}` : `Aggiungi · ${formatPrice(unit * qty)}`} disabled={!product.available || soldOut || (limit != null && limit <= 0)} onPress={addToCart} />
         </View>
       </Row>
     </Screen>
