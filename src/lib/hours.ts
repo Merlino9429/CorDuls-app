@@ -73,12 +73,20 @@ export function currentOrNext(hours: Hours, t: number): Window | null {
   return windows(hours, t, t + 8 * DAY).find((w) => w.end > t) ?? null;
 }
 
-/** ultimo giorno prenotabile: oggi + maxDays (data di Roma) */
+/** ultimo giorno prenotabile: maxDays giorni compreso oggi (data di Roma) */
 function lastDate(now: number, maxDays: number) {
-  return romeParts(now + maxDays * DAY).date;
+  return romeParts(now + Math.max(0, maxDays - 1) * DAY).date;
 }
 
-/** fasce prenotabili da adesso + preparazione fino a oggi + maxDays, raggruppate per giorno */
+/** i prossimi n giorni di calendario (oggi compreso): data, giorno della settimana e numero */
+export function nextDates(now: number, n: number) {
+  return Array.from({ length: n }, (_, i) => {
+    const p = romeParts(now + i * DAY);
+    return { date: p.date, dow: DOW[p.dow], day: p.d };
+  });
+}
+
+/** fasce prenotabili da adesso + preparazione per maxDays giorni (oggi compreso), raggruppate per giorno */
 export function slotDays(hours: Hours, now: number, prepMin: number, maxDays: number) {
   const step = SLOT_STEP_MIN * 60_000;
   const earliest = Math.ceil((now + prepMin * 60_000) / step) * step;

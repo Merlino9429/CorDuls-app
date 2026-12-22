@@ -20,7 +20,7 @@ import { showAlert } from '@/lib/alert';
 import { geocodeAddress } from '@/lib/geo';
 import { clearPromoCode, getPromoCode } from '@/lib/promoLink';
 import { freeItems } from '@/lib/bonus';
-import { hasHours, romeTime, shortDay, slotDays, whenLabel } from '@/lib/hours';
+import { hasHours, nextDates, romeTime, slotDays, whenLabel } from '@/lib/hours';
 import { nextOpenText, storeStatus } from '@/lib/storeStatus';
 import { getGuestName, saveGuestName, useGuestBar } from '@/lib/guestBar';
 
@@ -141,6 +141,11 @@ export default function CheckoutScreen() {
     : buildSlots(settings.prep_time_minutes);
   const mustSchedule = !status.open; // chiusi adesso: si può solo preordinare
   const activeDay = days.find((d) => d.date === slotDay) ?? days[0];
+  // "prima possibile" quando siamo chiusi = primo orario disponibile
+  const firstSlot = days[0]?.times[0] ?? null;
+  const preDays = settings.preorder_days ?? 5;
+  const calendar = hasHours(settings.hours) ? nextDates(Date.now(), preDays) : [];
+  const what = fulfillment === 'delivery' ? 'consegna' : 'ritiro';
   const reward = settings.loyalty_enabled ? rewards.find((r) => r.id === rewardId && balance >= r.points_cost) ?? null : null;
   const rewardDiscount = reward ? Math.min(reward.discount_cents, subtotal) : 0;
   const codeDiscount = codePromo && subtotal >= codePromo.min_order_cents
@@ -151,9 +156,8 @@ export default function CheckoutScreen() {
     : 0;
 
   const submit = async () => {
-    if (mustSchedule && !slot) {
-      setShowSlots(true);
-      showAlert('Scegli quando', `${nextOpenText(status.nextOpen)}. Scegli giorno e ora in cui vuoi ricevere l'ordine.`);
+    if (mustSchedule && !slot && !firstSlot) {
+      showAlert('Siamo chiusi', `${nextOpenText(status.nextOpen)}.`);
       return;
     }
     const missing = !name.trim() ? 'nome' : !phone.trim() ? 'telefono' : isGuest && !emailOk ? 'email' : !address.trim() ? 'indirizzo' : null;
@@ -183,7 +187,7 @@ export default function CheckoutScreen() {
         phone,
         address: address.trim(),
         delivery_point: deliveryPoint,
-        scheduled_for: slot,
+        scheduled_for: slot ?? (mustSchedule && firstSlot ? new Date(firstSlot).toISOString() : null),
         notes,
         promo_code: promoCode.trim() || undefined,
         reward_id: reward?.id ?? null,
@@ -369,37 +373,50 @@ export default function CheckoutScreen() {
       {mustSchedule ? (
         <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 1 }}>
           <Text style={{ fontWeight: '800', color: Colors.primaryDark }}>🌙 Ora siamo chiusi · {nextOpenText(status.nextOpen).replace('Riapriamo', 'riapriamo')}</Text>
-          <Muted>Puoi già preordinare: scegli giorno e ora, lo prepariamo per allora.</Muted>
+          <Muted>Puoi già ordinare: lo prepariamo per il primo orario disponibile o per quando vuoi tu.</Muted>
         </Card>
       ) : null}
       <Row style={{ flexWrap: 'wrap', marginBottom: Spacing.sm }}>
-        {!mustSchedule ? (
-          <Button title="Prima possibile" variant={slot === null ? 'primary' : 'secondary'} onPress={() => { setSlot(null); setShowSlots(false); }} style={{ paddingVertical: 8, minHeight: 38 }} />
-        ) : null}
-        {!showSlots ? (
-          <Button
-            title={slot ? `📅 ${days[0]?.date ? whenLabel(new Date(slot).getTime()) : `Ore ${romeTime(new Date(slot).getTime())}`}` : mustSchedule ? '📅 Scegli giorno e ora' : '📅 Programma'}
-            variant={slot ? 'primary' : 'secondary'} onPress={() => setShowSlots(true)} style={{ paddingVertical: 8, minHeight: 38 }} />
-        ) : null}
+        <Button
+          title={mustSchedule && firstSlot ? `⚡ Prima possibile · ${whenLabel(firstSlot)}` : '⚡ Prima possibile'}
+          variant={slot === null ? 'primary' : 'secondary'}
+          onPress={() => { setSlot(null); setShowSlots(false); }}
+          style={{ paddingVertical: 8, minHeight: 38 }} />
+        <Button
+          title={slot ? `📅 ${days[0]?.date ? whenLabel(new Date(slot).getTime()) : `Ore ${romeTime(new Date(slot).getTime())}`}` : `📅 Programma ${what}`}
+          variant={slot ? 'primary' : 'secondary'}
+          onPress={() => setShowSlots((v) => !v)}
+          style={{ paddingVertical: 8, minHeight: 38 }} />
       </Row>
       {showSlots ? (
         <Card>
-          {days.length === 0 ? <Muted>Nessun orario disponibile nei prossimi giorni.</Muted> : null}
-          {days.length > 1 || days[0]?.date ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.sm, paddingBottom: Spacing.sm }}>
-              {days.map((d) => (
-                <Button key={d.date} title={shortDay(d.date, Date.now())} variant={activeDay?.date === d.date ? 'primary' : 'secondary'}
-                  onPress={() => setSlotDay(d.date)} style={{ paddingVertical: 8, paddingHorizontal: 14, minHeight: 38 }} />
-              ))}
-            </ScrollView>
+          {calendar.length ? (
+            <Row style={{ gap: 6, marginBottom: Spacing.md }}>
+              {calendar.map((c, i) => {
+                const has = days.some((d) => d.date === c.date && d.times.length > 0);
+                const on = activeDay?.date === c.date;
+                return (
+                  <Pressable key={c.date} disabled={!has} onPress={() => setSlotDay(c.date)}
+                    accessibilityRole="button" accessibilityState={{ selected: on, disabled: !has }}
+                    style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 12, borderWidth: 1,
+                      borderColor: on ? Colors.primary : Colors.border, backgroundColor: on ? Colors.primary : has ? Colors.card : '#F1ECE7', opacity: has ? 1 : 0.6 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: on ? '#fff' : Colors.textMuted, textTransform: 'uppercase' }}>{i === 0 ? 'Oggi' : c.dow}</Text>
+                    <Text style={{ fontSize: 20, fontWeight: '900', color: on ? '#fff' : has ? Colors.text : Colors.textMuted }}>{c.day}</Text>
+                    <Text style={{ fontSize: 10, color: on ? '#fff' : Colors.textMuted }}>{has ? ' ' : 'chiuso'}</Text>
+                  </Pressable>
+                );
+              })}
+            </Row>
           ) : null}
-          <Row style={{ flexWrap: 'wrap' }}>
+          {days.length === 0 ? <Muted>Nessun orario disponibile nei prossimi giorni.</Muted> : null}
+          {activeDay?.date ? <Text style={{ fontWeight: '800', color: Colors.text, marginBottom: 6 }}>Orari di {whenLabel(activeDay.times[0]).replace(/ alle .*/, '')}</Text> : null}
+          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
             {(activeDay?.times ?? []).map((t) => {
               const iso = new Date(t).toISOString();
               return (
                 <Button key={t} title={romeTime(t)} variant={slot === iso ? 'primary' : 'secondary'}
                   onPress={() => { setSlot(iso); setShowSlots(false); }}
-                  style={{ paddingVertical: 8, paddingHorizontal: 14, minHeight: 38 }} />
+                  style={{ paddingVertical: 6, paddingHorizontal: 12, minHeight: 34 }} />
               );
             })}
           </Row>
@@ -498,7 +515,7 @@ export default function CheckoutScreen() {
       {belowMinimum ? <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>Ordine minimo per la consegna: {formatPrice(settings.delivery_min_order_cents)}</Muted> : null}
 
       <Button
-        title={(isGuest || payment === 'sumup' ? 'Paga con carta' : 'Conferma ordine') + (mustSchedule && slot ? ' · preordine' : '')}
+        title={(isGuest || payment === 'sumup' ? 'Paga con carta' : 'Conferma ordine') + (mustSchedule || slot ? ' · preordine' : '')}
         onPress={submit}
         loading={submitting}
         disabled={lines.length === 0 || belowMinimum || fulfillmentOptions.length === 0 || paymentOptions.length === 0}
