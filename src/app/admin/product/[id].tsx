@@ -2,7 +2,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { ImagePickerField } from '@/components/ImagePickerField';
-import { Button, Field, Loading, Row, Screen, ToggleRow, styles } from '@/components/ui';
+import { Button, Field, Loading, Muted, Row, Screen, ToggleRow, styles } from '@/components/ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { centsToInput, parsePrice } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -24,6 +24,9 @@ export default function EditProduct() {
   const [available, setAvailable] = useState(true);
   const [featured, setFeatured] = useState(false);
   const [sortOrder, setSortOrder] = useState('0');
+  const [stock, setStock] = useState('');
+  const [stockLoaded, setStockLoaded] = useState('');
+  const [bonusEvery, setBonusEvery] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -36,6 +39,7 @@ export default function EditProduct() {
           setName(p.name); setDescription(p.description ?? ''); setPrice(centsToInput(p.price_cents));
           setAllergens(p.allergens ?? ''); setCategoryId(p.category_id); setImageUrl(p.image_url);
           setAvailable(p.available); setFeatured(p.featured); setSortOrder(String(p.sort_order));
+          setStock(p.stock != null ? String(p.stock) : ''); setStockLoaded(p.stock != null ? String(p.stock) : ''); setBonusEvery(p.bonus_every ? String(p.bonus_every) : '');
         }
         setLoaded(true);
       });
@@ -52,7 +56,14 @@ export default function EditProduct() {
       name: name.trim(), description: description.trim() || null, price_cents: cents,
       allergens: allergens.trim() || null, category_id: categoryId, image_url: imageUrl,
       available, featured, sort_order: parseInt(sortOrder, 10) || 0,
+      bonus_every: parseInt(bonusEvery, 10) > 0 ? parseInt(bonusEvery, 10) : null,
+      // il magazzino si salva solo se l'hai cambiato (intanto gli ordini lo fanno scendere)
+      ...(stock.trim() !== stockLoaded ? { stock: stock.trim() === '' ? null : Math.max(0, parseInt(stock, 10) || 0) } : {}),
     };
+    if ('stock' in row && row.stock != null && row.stock > 0 && !available) {
+      // rifornito: torna disponibile
+      Object.assign(row, { available: true });
+    }
     const { error } = isNew
       ? await supabase.from('products').insert(row)
       : await supabase.from('products').update(row).eq('id', id);
@@ -89,6 +100,9 @@ export default function EditProduct() {
         ))}
       </Row>
 
+      <Field label="Pezzi a magazzino" value={stock} onChangeText={setStock} keyboardType="number-pad" placeholder="Vuoto = illimitati" />
+      {stockLoaded !== '' ? <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Scendono da soli a ogni ordine (omaggi compresi). A 0 il prodotto sparisce dal menu.</Muted> : null}
+      <Field label="Omaggio: 1 ogni … pezzi" value={bonusEvery} onChangeText={setBonusEvery} keyboardType="number-pad" placeholder="Vuoto = nessun omaggio" />
       <Field label="Ordine di visualizzazione" value={sortOrder} onChangeText={setSortOrder} keyboardType="number-pad" />
       <ToggleRow label="Disponibile" hint="Se disattivato non compare nel menu" value={available} onChange={setAvailable} />
       <ToggleRow label="In evidenza" value={featured} onChange={setFeatured} />

@@ -2,12 +2,13 @@ import { track } from '@/lib/track';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Card, Field, Loading, Muted, QuantityStepper, Row, Screen } from '@/components/ui';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { showAlert } from '@/lib/alert';
 import { type CartOption, useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
+import { maxPaid } from '@/lib/bonus';
 import { supabase } from '@/lib/supabase';
 import type { ModifierGroup, Product } from '@/lib/types';
 
@@ -19,7 +20,7 @@ export default function ProductScreen() {
   const [qty, setQty] = useState(1);
   const [notes, setNotes] = useState('');
   const [combos, setCombos] = useState<{ id: string; name: string; price_cents: number }[]>([]);
-  const { add } = useCart();
+  const { add, lines } = useCart();
 
   useEffect(() => { if (id) track('product_view'); }, [id]);
   useEffect(() => {
@@ -55,6 +56,12 @@ export default function ProductScreen() {
   if (!product) return <Loading />;
 
   const unit = product.price_cents + chosen.reduce((s, o) => s + o.price_cents, 0);
+  // pezzi a magazzino: quanti se ne possono ancora aggiungere (omaggi compresi)
+  const inCart = lines.filter((l) => l.type === 'product' && l.id === product.id).reduce((n, l) => n + l.quantity, 0);
+  const limit = product.stock != null ? maxPaid(product.stock, product.bonus_every) - inCart : null;
+  const soldOut = product.stock != null && product.stock <= 0;
+  const gallery = product.gallery ?? [];
+  const flavorGroup = groups.find((g) => g.max_select === 1);
 
   const toggle = (g: ModifierGroup, optionId: string) => {
     setSelected((prev) => {
@@ -69,9 +76,13 @@ export default function ProductScreen() {
   const addToCart = () => {
     const missing = groups.find((g) => (selected[g.id]?.length ?? 0) < g.min_select);
     if (missing) { showAlert('Manca una scelta', `Scegli ${missing.min_select === 1 ? 'un\'opzione' : `almeno ${missing.min_select} opzioni`} in "${missing.name}".`); return; }
+    if (limit != null && qty > limit) {
+      showAlert('Pezzi finiti', limit <= 0 ? 'Hai già nel carrello tutti i pezzi rimasti.' : `Ne puoi aggiungere al massimo ${limit}.`);
+      return;
+    }
     add({
       type: 'product', id: product.id, name: product.name, price_cents: unit, image_url: product.image_url,
-      notes: notes.trim() || undefined, options: chosen.length ? chosen : undefined,
+      notes: notes.trim() || undefined, options: chosen.length ? chosen : undefined, bonus_every: product.bonus_every ?? undefined,
     }, qty);
     router.back();
   };
@@ -97,6 +108,42 @@ export default function ProductScreen() {
           </Row>
         </Card>
       ))}
+
+      {product.bonus_every ? (
+        <Card style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary, borderWidth: 2 }}>
+          <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.primaryDark }}>🎁 Ogni {product.bonus_every}, 1 te lo regaliamo noi</Text>
+          <Muted>Lo aggiungiamo in automatico al tuo ordine, nel gusto che hai preso di più.</Muted>
+        </Card>
+      ) : null}
+      {soldOut ? <Text style={{ color: Colors.danger, fontWeight: '800', fontSize: 16, marginBottom: Spacing.md }}>Esauriti! Torneranno presto.</Text>
+        : product.stock != null && product.stock <= 15 ? <Text style={{ color: Colors.warning, fontWeight: '800', marginBottom: Spacing.md }}>🔥 Ne restano solo {product.stock}</Text> : null}
+
+      {gallery.length > 0 ? (
+        <View style={{ marginBottom: Spacing.md }}>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: Colors.text, marginBottom: Spacing.sm }}>I gusti</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.md, paddingRight: Spacing.md }}>
+            {gallery.map((g) => {
+              const on = !!(g.option_id && flavorGroup && selected[flavorGroup.id]?.includes(g.option_id));
+              return (
+                <Pressable
+                  key={g.url}
+                  accessibilityRole="button"
+                  accessibilityLabel={g.caption ? `Scegli ${g.caption}` : 'Foto'}
+                  onPress={() => { if (g.option_id && flavorGroup) setSelected((prev) => ({ ...prev, [flavorGroup.id]: [g.option_id!] })); }}
+                  style={{ width: 170, borderRadius: Radius.lg, overflow: 'hidden', borderWidth: 3, borderColor: on ? Colors.primary : 'transparent', backgroundColor: Colors.card }}>
+                  <Image source={{ uri: g.url }} style={{ width: '100%', aspectRatio: 1 }} contentFit="cover" />
+                  {g.caption ? (
+                    <View style={{ padding: 8, backgroundColor: on ? Colors.primary : Colors.card }}>
+                      <Text style={{ fontWeight: '800', color: on ? '#fff' : Colors.text }} numberOfLines={1}>{on ? '✓ ' : ''}{g.caption}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {flavorGroup ? <Muted style={{ marginTop: 6 }}>Tocca una foto per scegliere il gusto.</Muted> : null}
+        </View>
+      ) : null}
 
       {groups.map((g) => {
         const rule = g.min_select > 0
@@ -138,7 +185,7 @@ export default function ProductScreen() {
       <Row style={{ justifyContent: 'space-between', marginTop: Spacing.md }}>
         <QuantityStepper value={qty} onChange={setQty} min={1} />
         <View style={{ flex: 1, marginLeft: Spacing.lg }}>
-          <Button title={`Aggiungi · ${formatPrice(unit * qty)}`} disabled={!product.available} onPress={addToCart} />
+          <Button title={soldOut ? 'Esauriti' : `Aggiungi · ${formatPrice(unit * qty)}`} disabled={!product.available || soldOut || (limit != null && limit <= 0)} onPress={addToCart} />
         </View>
       </Row>
     </Screen>

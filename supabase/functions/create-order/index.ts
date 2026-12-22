@@ -130,8 +130,8 @@ Deno.serve(handler(async (req) => {
   const comboIds = body.items.filter((l) => l.type === 'combo').map((l) => l.id);
   const [{ data: products }, { data: combos }] = await Promise.all([
     productIds.length
-      ? admin.from('products').select('id,name,price_cents,available').in('id', productIds)
-      : Promise.resolve({ data: [] as { id: string; name: string; price_cents: number; available: boolean }[] }),
+      ? admin.from('products').select('id,name,price_cents,available,stock,bonus_every').in('id', productIds)
+      : Promise.resolve({ data: [] as { id: string; name: string; price_cents: number; available: boolean; stock: number | null; bonus_every: number | null }[] }),
     comboIds.length
       ? admin.from('combos').select('id,name,price_cents,available').in('id', comboIds)
       : Promise.resolve({ data: [] as { id: string; name: string; price_cents: number; available: boolean }[] }),
@@ -275,6 +275,30 @@ Deno.serve(handler(async (req) => {
     ...lines.filter((l) => l.item_type === 'combo' || l.options),
   ];
 
+  // ---- omaggi "ogni N, 1 in regalo" e pezzi a magazzino ----
+  const bonusLines: typeof finalLines = [];
+  for (const p of products ?? []) {
+    const own = lines.filter((l) => l.item_type === 'product' && l.product_id === p.id);
+    const paid = own.reduce((n, l) => n + l.quantity, 0);
+    const free = p.bonus_every && p.bonus_every > 0 ? Math.floor(paid / p.bonus_every) : 0;
+    if (p.stock != null && paid + free > p.stock) {
+      let max = 0;
+      while ((max + 1) + Math.floor((max + 1) / (p.bonus_every || Infinity)) <= p.stock) max++;
+      throw new HttpError(p.stock <= 0
+        ? `${p.name}: esauriti! Toglili dal carrello per continuare.`
+        : `${p.name}: ne restano solo ${p.stock}${free ? ' (omaggi compresi)' : ''}. Puoi ordinarne al massimo ${max}.`);
+    }
+    if (free > 0) {
+      // l'omaggio prende il gusto della riga con più pezzi
+      const main = [...own].sort((a, b) => b.quantity - a.quantity)[0];
+      bonusLines.push({
+        item_type: 'product', product_id: p.id, combo_id: null, name: `${p.name} in omaggio 🎁`,
+        unit_price_cents: 0, quantity: free, notes: `1 in regalo ogni ${p.bonus_every}`, options: main?.options ?? null,
+      } as typeof finalLines[number]);
+    }
+  }
+  finalLines.push(...bonusLines);
+
   const subtotal = finalLines.reduce((s, l) => s + l.unit_price_cents * l.quantity, 0);
 
   // ---- promozioni ----
@@ -400,6 +424,14 @@ Deno.serve(handler(async (req) => {
   if (itemsErr) {
     await admin.from('orders').delete().eq('id', order.id);
     throw itemsErr;
+  }
+  // scala i pezzi a magazzino (restituiti se l'ordine viene annullato o non pagato)
+  const { error: stockErr } = await admin.rpc('reserve_order_stock', { p_order: order.id });
+  if (stockErr) {
+    await admin.from('orders').delete().eq('id', order.id);
+    const m = /STOCK\|(.+)\|(-?\d+)/.exec(stockErr.message ?? '');
+    if (m) throw new HttpError(Number(m[2]) > 0 ? `${m[1]}: ne restano solo ${m[2]}. Aggiorna il carrello.` : `${m[1]}: esauriti! Toglili dal carrello per continuare.`);
+    throw stockErr;
   }
 
   // scala subito i punti del premio (restituiti se l'ordine viene annullato o non pagato)

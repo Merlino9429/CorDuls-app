@@ -15,6 +15,8 @@ export interface CartLine {
   options?: CartOption[];
   /** combo a scelta: prodotto e aggiunte per ogni scelta (inviati al server) */
   slots?: { slot_id: string; product_id: string; options: string[] }[];
+  /** ogni N pezzi di questo prodotto, 1 in omaggio (il server lo aggiunge da solo) */
+  bonus_every?: number | null;
 }
 
 export interface CartOption { id: string; group: string; name: string; price_cents: number }

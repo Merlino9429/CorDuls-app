@@ -8,6 +8,7 @@ import { track } from '@/lib/track';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { useAutoCombos } from '@/lib/useAutoCombos';
+import { freeItems } from '@/lib/bonus';
 
 export default function CartScreen() {
   const { lines, subtotal, setQuantity, clear } = useCart();
@@ -36,6 +37,20 @@ export default function CartScreen() {
             </View>
             <QuantityStepper value={l.quantity} onChange={(q) => setQuantity(l.key, q)} />
           </Row>
+        </Card>
+      ))}
+
+      {freeItems(lines).map((f) => (
+        <Card key={`free-${f.id}`} style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary }}>
+          {f.free > 0 ? (
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={{ fontWeight: '800', color: Colors.primaryDark, flex: 1 }}>🎁 {f.free}× {f.name} in omaggio</Text>
+              <Text style={{ fontWeight: '800', color: Colors.success }}>Gratis</Text>
+            </Row>
+          ) : null}
+          {f.missing > 0 && f.missing < f.every ? (
+            <Muted style={{ marginTop: f.free > 0 ? 4 : 0 }}>Aggiungine ancora {f.missing} e {f.free > 0 ? 'un altro' : 'uno'} te lo regaliamo noi 🎁</Muted>
+          ) : null}
         </Card>
       ))}
 

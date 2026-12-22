@@ -19,6 +19,7 @@ import { useLoyalty } from '@/lib/loyalty';
 import { showAlert } from '@/lib/alert';
 import { geocodeAddress } from '@/lib/geo';
 import { clearPromoCode, getPromoCode } from '@/lib/promoLink';
+import { freeItems } from '@/lib/bonus';
 import { getGuestName, saveGuestName, useGuestBar } from '@/lib/guestBar';
 
 type Fulfillment = 'pickup' | 'delivery';
@@ -423,6 +424,9 @@ export default function CheckoutScreen() {
         {giftDiscount > 0 ? (
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🎁 {gift!.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(giftDiscount)}</Text></Row>
         ) : null}
+        {freeItems(lines).filter((f) => f.free > 0).map((f) => (
+          <Row key={f.id} style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🎁 {f.free}× {f.name} in omaggio</Muted><Text style={{ color: Colors.success }}>Gratis</Text></Row>
+        ))}
         {codeDiscount > 0 ? (
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🏷️ Codice {promoCode.trim()}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(codeDiscount)}</Text></Row>
         ) : null}

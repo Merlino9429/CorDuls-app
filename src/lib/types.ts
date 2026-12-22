@@ -30,6 +30,12 @@ export interface Product {
   available: boolean;
   featured: boolean;
   sort_order: number;
+  /** pezzi a magazzino (null = illimitati) */
+  stock?: number | null;
+  /** ogni N pezzi, 1 in omaggio */
+  bonus_every?: number | null;
+  /** foto a scorrimento sopra la scelta dei gusti */
+  gallery?: { url: string; caption?: string | null; option_id?: string | null }[] | null;
 }
 
 export interface ComboItem {

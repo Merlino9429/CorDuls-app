@@ -21,7 +21,7 @@ export default function OrdinaLink() {
       await savePromoCode(code);
       track('menu_view', { from: 'link' }, true);
       if (!p) { router.replace('/'); return; }
-      const { data: product } = await supabase.from('products').select('id,name,price_cents,image_url,available').eq('id', p).maybeSingle();
+      const { data: product } = await supabase.from('products').select('id,name,price_cents,image_url,available,bonus_every').eq('id', p).maybeSingle();
       if (!product?.available) { router.replace('/'); return; }
       const optionIds = (o ?? '').split(',').filter(Boolean);
       let options: CartOption[] = [];
@@ -38,7 +38,7 @@ export default function OrdinaLink() {
         add({
           type: 'product', id: product.id, name: product.name, image_url: product.image_url,
           price_cents: product.price_cents + options.reduce((s, x) => s + x.price_cents, 0),
-          options: options.length ? options : undefined,
+          options: options.length ? options : undefined, bonus_every: product.bonus_every ?? undefined,
         });
       }
       router.replace('/checkout');
