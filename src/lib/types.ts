@@ -104,6 +104,8 @@ export interface StoreSettings {
   /** fino a quanti giorni prima si può preordinare */
   preorder_days?: number | null;
   orders_email: string | null;
+  alexa_enabled?: boolean;
+  alexa_device?: string | null;
   delivery_max_km: number | null;
   store_lat: number | null;
   store_lng: number | null;

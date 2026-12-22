@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { geocodeAddress } from '@/lib/geo';
 import type { StoreSettings } from '@/lib/types';
 import { showAlert } from '@/lib/alert';
+import { callFunction } from '@/lib/api';
 import { DraftHours, HoursEditor, fromDraft, toDraft } from '@/components/HoursEditor';
 import { hasHours, hoursText } from '@/lib/hours';
 import { nextOpenText, storeStatus } from '@/lib/storeStatus';
@@ -24,6 +25,7 @@ export default function AdminSettings() {
   const [origAddress, setOrigAddress] = useState<string | null>(null);
   const [draftHours, setDraftHours] = useState<DraftHours>(toDraft(null));
   const [preDays, setPreDays] = useState('5');
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
     supabase.from('store_settings').select('*').eq('id', 1).single().then(({ data }) => {
@@ -70,6 +72,7 @@ export default function AdminSettings() {
       opening_hours: hasHours(hours) ? hoursText(hours) : s.opening_hours,
       accepting_orders: s.accepting_orders, orders_resume_at: resumeIso, orders_email: s.orders_email?.trim() || null, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
       cash_enabled: s.cash_enabled,
+      alexa_enabled: !!s.alexa_enabled, alexa_device: s.alexa_device?.trim() || null,
       card_payments_enabled: s.card_payments_enabled,
       delivery_fee_cents: parsePrice(fee) ?? 0,
       delivery_min_order_cents: parsePrice(minOrder) ?? 0,
@@ -127,6 +130,18 @@ export default function AdminSettings() {
           <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Distanza in linea d&apos;aria dall&apos;indirizzo del negozio. Il cliente non la vede: se è troppo lontano, l&apos;ordine viene bloccato all&apos;invio con un messaggio. Se l&apos;indirizzo non si trova sulla mappa l&apos;ordine passa e nell&apos;email vedi &quot;distanza non verificata&quot;.</Muted>
         </>
       ) : null}
+
+      <Subtitle>Alexa</Subtitle>
+      <ToggleRow label="Annuncia i nuovi ordini su Alexa" hint="L'Echo dice numero, nome, consegna o ritiro, totale e orario (tramite Voice Monkey)" value={!!s.alexa_enabled} onChange={(v) => set('alexa_enabled', v)} />
+      <Field label="Nome del dispositivo in Voice Monkey" value={s.alexa_device ?? ''} onChangeText={(v) => set('alexa_device', v)} autoCapitalize="none" placeholder="Es. laboratorio" />
+      <Button title="🔊 Prova annuncio" variant="secondary" loading={testing} onPress={async () => {
+        if (!s.alexa_device?.trim()) { showAlert('Alexa', 'Scrivi prima il nome del dispositivo creato in Voice Monkey.'); return; }
+        setTesting(true);
+        try { await callFunction('alexa-test', { device: s.alexa_device.trim() }); showAlert('Alexa', 'Annuncio inviato: dovresti sentirlo sull\'Echo tra pochi secondi.'); }
+        catch (e) { showAlert('Alexa', (e as Error).message); }
+        finally { setTesting(false); }
+      }} />
+      <Muted style={{ marginTop: Spacing.sm, marginBottom: Spacing.md }}>Ricordati di premere &quot;Salva&quot; per attivare gli annunci.</Muted>
 
       <Subtitle>Pagamenti</Subtitle>
       <ToggleRow label="Carta, Apple Pay, Google Pay (SumUp)" hint="Attivalo dopo aver collegato SumUp (vedi README)" value={s.card_payments_enabled} onChange={(v) => set('card_payments_enabled', v)} />

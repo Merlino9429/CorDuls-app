@@ -1,3 +1,4 @@
+import { announceOrder } from './alexa.ts';
 import { admin } from './clients.ts';
 import { sendToAdmins, sendToUsers } from './push.ts';
 import { getCheckout } from './sumup.ts';
@@ -39,6 +40,7 @@ export async function notifyCustomer(
 export async function notifyNewOrder(order: { id: string; number: number; total_cents: number; fulfillment: string }) {
   // l'email non deve mai bloccare l'ordine
   await emailNewOrder(order.id).catch((e) => console.error('emailNewOrder', e));
+  await announceOrder(order.id).catch((e) => console.error('alexa', e));
   await sendToAdmins({
     title: `Nuovo ordine #${order.number} 🔔`,
     body: `${order.fulfillment === 'delivery' ? 'Consegna' : 'Ritiro'} · € ${(order.total_cents / 100).toFixed(2).replace('.', ',')}`,
