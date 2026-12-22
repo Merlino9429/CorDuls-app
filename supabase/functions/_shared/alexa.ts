@@ -4,7 +4,7 @@ import { admin } from './clients.ts';
 import { whenLabel } from './hours.ts';
 
 export async function announce(text: string, deviceOverride?: string) {
-  const token = Deno.env.get('VOICEMONKEY_TOKEN');
+  const token = (Deno.env.get('VOICEMONKEY_TOKEN') ?? Deno.env.get('Voicemonkey_token') ?? '').trim();
   if (!token) throw new Error('Token di Voice Monkey non impostato (secret VOICEMONKEY_TOKEN).');
   let device = deviceOverride;
   if (!device) {
