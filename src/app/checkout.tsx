@@ -19,7 +19,7 @@ import { useLoyalty } from '@/lib/loyalty';
 import { showAlert } from '@/lib/alert';
 import { geocodeAddress } from '@/lib/geo';
 import { clearPromoCode, getPromoCode } from '@/lib/promoLink';
-import { freeItems } from '@/lib/bonus';
+import { freeItems, useCurrentBonus } from '@/lib/bonus';
 import { isLive } from '@/lib/autoPromo';
 import { hasHours, nextDates, romeTime, slotDays, whenLabel } from '@/lib/hours';
 import { nextOpenText, storeStatus } from '@/lib/storeStatus';
@@ -41,6 +41,7 @@ function buildSlots(prepMinutes: number) {
 export default function CheckoutScreen() {
   const { session, profile } = useAuth();
   const { lines, subtotal: productsTotal, clear } = useCart();
+  const bonusLines = useCurrentBonus(lines);
   const { saving: comboSaving } = useAutoCombos(lines);
   const subtotal = productsTotal - comboSaving;
   const [settings, setSettings] = useState<StoreSettings | null>(null);
@@ -500,7 +501,7 @@ export default function CheckoutScreen() {
         {giftDiscount > 0 ? (
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🎁 {gift!.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(giftDiscount)}</Text></Row>
         ) : null}
-        {freeItems(lines).filter((f) => f.free > 0).map((f) => (
+        {freeItems(bonusLines).filter((f) => f.free > 0).map((f) => (
           <Row key={f.id} style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🎁 {f.free}× {f.name} in omaggio</Muted><Text style={{ color: Colors.success }}>Gratis</Text></Row>
         ))}
         {codeDiscount > 0 ? (

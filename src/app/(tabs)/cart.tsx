@@ -8,10 +8,11 @@ import { track } from '@/lib/track';
 import { useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { useAutoCombos } from '@/lib/useAutoCombos';
-import { freeItems } from '@/lib/bonus';
+import { freeItems, useCurrentBonus } from '@/lib/bonus';
 
 export default function CartScreen() {
   const { lines, subtotal, setQuantity, clear } = useCart();
+  const bonusLines = useCurrentBonus(lines);
   useEffect(() => { track('cart_view'); }, []);
   const { matches, saving, describe } = useAutoCombos(lines);
 
@@ -40,7 +41,7 @@ export default function CartScreen() {
         </Card>
       ))}
 
-      {freeItems(lines).map((f) => (
+      {freeItems(bonusLines).map((f) => (
         <Card key={`free-${f.id}`} style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary }}>
           {f.free > 0 ? (
             <Row style={{ justifyContent: 'space-between' }}>
