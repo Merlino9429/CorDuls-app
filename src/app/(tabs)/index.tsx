@@ -11,6 +11,7 @@ import { BestSellers } from '@/components/BestSellers';
 import { savePromoCode } from '@/lib/promoLink';
 import { track } from '@/lib/track';
 import { storeStatus, nextOpenText } from '@/lib/storeStatus';
+import { discounted, useAutoPercent } from '@/lib/autoPromo';
 import { formatPrice, ordersPausedText, visiblePromos } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { Category, Combo, Product, Promotion, StoreSettings } from '@/lib/types';
@@ -30,6 +31,7 @@ export default function MenuScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const uid = useAuth().session?.user.id;
+  const pct = useAutoPercent();
   const { bar, exit } = useGuestBar();
   const load = useCallback(async () => {
     const [c, p, co, pr, s] = await Promise.all([
@@ -167,7 +169,12 @@ export default function MenuScreen() {
                   </Muted>
                 ) : null}
               </View>
-              <Text style={s.price}>{formatPrice(e.item.price_cents)}</Text>
+              {pct > 0 ? (
+                <Text style={s.price}>
+                  <Text style={{ color: Colors.textMuted, textDecorationLine: 'line-through', fontWeight: '500', fontSize: 14 }}>{formatPrice(e.item.price_cents)}</Text>
+                  {'  '}{formatPrice(discounted(e.item.price_cents, pct))} <Text style={{ fontSize: 12, color: Colors.success }}>-{pct}%</Text>
+                </Text>
+              ) : <Text style={s.price}>{formatPrice(e.item.price_cents)}</Text>}
             </View>
           </View>
         </Card>

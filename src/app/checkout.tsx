@@ -20,6 +20,7 @@ import { showAlert } from '@/lib/alert';
 import { geocodeAddress } from '@/lib/geo';
 import { clearPromoCode, getPromoCode } from '@/lib/promoLink';
 import { freeItems } from '@/lib/bonus';
+import { isLive } from '@/lib/autoPromo';
 import { hasHours, nextDates, romeTime, slotDays, whenLabel } from '@/lib/hours';
 import { nextOpenText, storeStatus } from '@/lib/storeStatus';
 import { getGuestName, saveGuestName, useGuestBar } from '@/lib/guestBar';
@@ -90,18 +91,21 @@ export default function CheckoutScreen() {
   // promo personale (es. sconto regalato dal negozio): applicata in automatico se non si usa un codice
   useEffect(() => {
     const uid = session?.user.id;
-    if (!uid) return;
     (async () => {
-      const { data } = await supabase.from('promotions').select('*').eq('user_id', uid).eq('active', true).is('code', null).neq('discount_type', 'none');
-      const list = ((data as Promotion[]) ?? []).filter((p) => !p.ends_at || new Date(p.ends_at) >= new Date());
+      // personali (solo per chi ha l'account) + quelle per tutti senza codice (es. Natale -20%)
+      const { data } = await supabase.from('promotions').select('*').eq('active', true).is('code', null).neq('discount_type', 'none')
+        .or(uid ? `user_id.is.null,user_id.eq.${uid}` : 'user_id.is.null');
+      const list = ((data as Promotion[]) ?? []).filter((p) => isLive(p) && (!p.user_id || p.user_id === uid));
       const once = list.filter((p) => p.single_use).map((p) => p.id);
       let usedIds = new Set<string>();
-      if (once.length) {
+      if (once.length && uid) {
         const { data: used } = await supabase.from('orders').select('promotion_id').eq('user_id', uid).in('promotion_id', once)
           .not('status', 'in', '(pending_payment,payment_failed,cancelled)');
         usedIds = new Set((used ?? []).map((o) => o.promotion_id as string));
       }
-      setGift(list.find((p) => !usedIds.has(p.id)) ?? null);
+      // come il server: vince lo sconto più alto
+      const value = (p: Promotion) => (p.discount_type === 'percent' ? p.discount_value * 100 : p.discount_value);
+      setGift(list.filter((p) => !usedIds.has(p.id)).sort((a, b) => value(b) - value(a))[0] ?? null);
     })();
   }, [session?.user.id]);
 
@@ -325,10 +329,13 @@ export default function CheckoutScreen() {
             <Row style={{ justifyContent: 'space-between' }}><Muted>Risparmio combo</Muted><Text style={{ color: Colors.success }}>-{formatPrice(comboSaving)}</Text></Row>
           ) : null}
           <Row style={{ justifyContent: 'space-between', marginTop: comboSaving > 0 ? 4 : 0 }}><Muted>Subtotale</Muted><Text style={{ color: Colors.text }}>{formatPrice(subtotal)}</Text></Row>
+          {giftDiscount > 0 ? (
+            <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>🎁 {gift!.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(giftDiscount)}</Text></Row>
+          ) : null}
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>Consegna al bar</Muted><Text style={{ color: Colors.success }}>Gratis</Text></Row>
           <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
             <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>Totale</Text>
-            <Text style={{ fontWeight: '800', fontSize: 18, color: Colors.primary }}>{formatPrice(subtotal)}</Text>
+            <Text style={{ fontWeight: '800', fontSize: 18, color: Colors.primary }}>{formatPrice(subtotal - giftDiscount)}</Text>
           </Row>
         </Card>
 

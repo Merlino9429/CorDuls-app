@@ -98,5 +98,7 @@ export function romeInputToIso(input: string): string | null | undefined {
 }
 
 /** Promo da mostrare a questo utente: quelle per tutti e quelle riservate a lui (anche per l'admin, che via RLS le vede tutte). */
-export const visiblePromos = <P extends { user_id?: string | null }>(list: P[], uid: string | undefined) =>
-  list.filter((p) => !p.user_id || p.user_id === uid);
+export const visiblePromos = <P extends { user_id?: string | null; starts_at?: string | null; ends_at?: string | null }>(list: P[], uid: string | undefined) =>
+  list.filter((p) => (!p.user_id || p.user_id === uid)
+    && (!p.starts_at || new Date(p.starts_at).getTime() <= Date.now())
+    && (!p.ends_at || new Date(p.ends_at).getTime() > Date.now()));

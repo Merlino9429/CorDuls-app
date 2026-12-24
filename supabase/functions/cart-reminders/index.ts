@@ -24,7 +24,16 @@ Deno.serve(handler(async (req) => {
     .limit(50);
 
   // il codice sconto viene citato solo se è ancora attivo
-  const { data: promo } = await admin.from('promotions').select('code').eq('code', PROMO).eq('active', true).maybeSingle();
+  // (rispettando le date: es. sospeso per un giorno)
+  const { data: codeRows } = await admin.rpc('check_promo_code', { p_code: PROMO });
+  const promo = (codeRows as unknown[] | null)?.[0] ?? null;
+  // promo automatica per tutti in corso (es. Natale -20%): la citiamo al posto del codice
+  const nowIso = new Date().toISOString();
+  const { data: autoList } = await admin.from('promotions').select('title, discount_type, discount_value')
+    .eq('active', true).is('code', null).is('user_id', null).eq('discount_type', 'percent').eq('min_order_cents', 0)
+    .or(`starts_at.is.null,starts_at.lte.${nowIso}`).or(`ends_at.is.null,ends_at.gte.${nowIso}`)
+    .order('discount_value', { ascending: false }).limit(1);
+  const auto = autoList?.[0] ?? null;
 
   let sent = 0;
   for (const c of carts ?? []) {
@@ -51,7 +60,8 @@ Deno.serve(handler(async (req) => {
       <h1 style="margin:6px 0 8px;font-size:26px">${first ? `${esc(first)}, il` : 'Il'} tuo carrello ti aspetta 🧇</h1>
       <p style="font-size:16px;margin:0 0 14px">Hai lasciato qualcosa di buono nel carrello. Lo prepariamo al momento e te lo portiamo a casa.</p>
       <table style="width:100%;border-collapse:collapse;border-top:1px solid #EADFD6;border-bottom:1px solid #EADFD6">${items}</table>
-      ${promo ? `<p style="font-size:15px;margin:14px 0 0;text-align:center">Per te il <b>10% di sconto</b> con il codice <b style="color:#A9458F;font-size:17px">${PROMO}</b></p>` : ''}
+      ${auto ? `<p style="font-size:15px;margin:14px 0 0;text-align:center"><b style="color:#A9458F">${esc(auto.title)}</b><br>Lo sconto del ${auto.discount_value}% si applica da solo al checkout.</p>`
+        : promo ? `<p style="font-size:15px;margin:14px 0 0;text-align:center">Per te il <b>10% di sconto</b> con il codice <b style="color:#A9458F;font-size:17px">${PROMO}</b></p>` : ''}
       ${button(`${SITE}/cart`, 'Completa l\'ordine')}
       <p style="font-size:13px;color:#76605A;margin:0">Se apri il link dallo stesso telefono ritrovi il carrello com'era.</p>`,
       `Ricevi questa email perché hai acconsentito a offerte e promemoria di Cor Duls. <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>.`);

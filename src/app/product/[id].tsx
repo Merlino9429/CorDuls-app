@@ -9,6 +9,7 @@ import { showAlert } from '@/lib/alert';
 import { type CartOption, useCart } from '@/lib/cart';
 import { formatPrice } from '@/lib/format';
 import { maxPaid } from '@/lib/bonus';
+import { discounted, useAutoPercent } from '@/lib/autoPromo';
 import { supabase } from '@/lib/supabase';
 import type { ModifierGroup, Product } from '@/lib/types';
 
@@ -23,6 +24,7 @@ export default function ProductScreen() {
   const [notes, setNotes] = useState('');
   const [combos, setCombos] = useState<{ id: string; name: string; price_cents: number }[]>([]);
   const { add, lines } = useCart();
+  const pct = useAutoPercent();
 
   useEffect(() => { if (id) track('product_view'); }, [id]);
   useEffect(() => {
@@ -133,7 +135,12 @@ export default function ProductScreen() {
         </View>
       ) : null}
       <Text style={{ fontSize: 26, fontWeight: '800', color: Colors.text }}>{product.name}</Text>
-      <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary, marginVertical: Spacing.sm }}>{formatPrice(product.price_cents)}</Text>
+      {pct > 0 ? (
+        <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary, marginVertical: Spacing.sm }}>
+          <Text style={{ color: Colors.textMuted, textDecorationLine: 'line-through', fontWeight: '500', fontSize: 18 }}>{formatPrice(product.price_cents)}</Text>
+          {'  '}{formatPrice(discounted(product.price_cents, pct))}  <Text style={{ fontSize: 14, color: Colors.success }}>-{pct}% al checkout</Text>
+        </Text>
+      ) : <Text style={{ fontSize: 22, fontWeight: '800', color: Colors.primary, marginVertical: Spacing.sm }}>{formatPrice(product.price_cents)}</Text>}
       {product.description ? <Muted style={{ fontSize: 16, marginBottom: Spacing.md }}>{product.description}</Muted> : null}
       {product.allergens ? <Muted style={{ marginBottom: Spacing.md }}>Allergeni: {product.allergens}</Muted> : null}
 

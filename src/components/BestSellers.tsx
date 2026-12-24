@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Colors, Radius, Spacing } from '@/constants/theme';
 import { formatPrice } from '@/lib/format';
+import { discounted, useAutoPercent } from '@/lib/autoPromo';
 import { supabase } from '@/lib/supabase';
 
 export interface BestSeller {
@@ -14,6 +15,7 @@ export interface BestSeller {
 }
 
 export function BestSellers() {
+  const pct = useAutoPercent();
   const [items, setItems] = useState<BestSeller[]>([]);
   useEffect(() => {
     supabase.rpc('best_sellers', { p_limit: 8 }).then(({ data }) => setItems((data as BestSeller[]) ?? []), () => {});
@@ -37,7 +39,7 @@ export function BestSellers() {
               <Text style={{ fontWeight: '800', color: Colors.text }} numberOfLines={1}>{b.option_name ?? b.product_name}</Text>
               {b.option_name ? <Text style={{ color: Colors.textMuted, fontSize: 12 }} numberOfLines={1}>{b.product_name}</Text> : null}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-                <Text style={{ fontWeight: '800', color: Colors.primary }}>{formatPrice(b.price_cents)}</Text>
+                <Text style={{ fontWeight: '800', color: Colors.primary }}>{formatPrice(pct ? discounted(b.price_cents, pct) : b.price_cents)}</Text>
                 <View style={{ backgroundColor: Colors.primary, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
                   <Text style={{ color: '#fff', fontWeight: '800', fontSize: 12 }}>Ordina</Text>
                 </View>
