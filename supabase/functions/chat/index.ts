@@ -9,6 +9,7 @@ import { admin } from '../_shared/clients.ts';
 import { handler, HttpError, json } from '../_shared/http.ts';
 import { currentOrNext, hoursText, isOpenAt, whenLabel, type Hours } from '../_shared/hours.ts';
 import { sendToAdmins } from '../_shared/push.ts';
+import { faqReply } from './faq.ts';
 
 const GREETING = 'Ciao, sono Raffaella di Cor Duls 👋 Se hai bisogno di informazioni puoi scrivermi qui in chat!';
 const HANDOFF = 'Ti passo subito Raffaella: ti risponde qui in chat appena possibile 🙂';
@@ -139,7 +140,13 @@ async function botReply(conv: { id: string; name: string | null; user_id: string
   const key = Deno.env.get('ANTHROPIC_API_KEY');
   const history = await messages(conv.id);
   const lastUser = [...history].reverse().find((m) => m.sender === 'user')?.body ?? '';
-  if (!key) return handoff(conv, lastUser, 'Grazie! Ti rispondo qui in chat appena possibile 🙂');
+  // senza chiave di Claude: risponditore automatico gratuito sulle domande più comuni
+  if (!key) {
+    const r = await faqReply(lastUser, conv.user_id).catch(() => ({ text: '', handoff: lastUser }));
+    if (r.handoff) return handoff(conv, r.handoff, HANDOFF);
+    await admin.from('chat_messages').insert({ conversation_id: conv.id, sender: 'bot', body: r.text });
+    return;
+  }
 
   // la storia per Claude: deve cominciare dal cliente
   const turns = history.slice(history.findIndex((m) => m.sender === 'user')).map((m) => ({
@@ -185,6 +192,7 @@ Deno.serve(handler(async (req) => {
   if (action === 'context') {
     const secret = Deno.env.get('CRON_SECRET');
     if (!secret || req.headers.get('x-cron-secret') !== secret) throw new HttpError('Non autorizzato', 401);
+    if (body.question) return json(await faqReply(String(body.question), null));
     return json({ key: !!Deno.env.get('ANTHROPIC_API_KEY'), system: SYSTEM, context: await shopContext(null) });
   }
 

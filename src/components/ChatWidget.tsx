@@ -20,6 +20,8 @@ const CONV_KEY = 'cd-chat';
 // niente chat su queste pagine; sul checkout c'è il pulsante ma non si apre da sola
 const HIDDEN = [/^\/admin/, /^\/ordine-bar/, /^\/disiscriviti/, /^\/auth/, /^\/reset-password/, /^\/ordina/, /^\/login/, /^\/ordine-rapido/];
 const NO_AUTO = [/^\/checkout/, /^\/order\//, /^\/privacy/];
+// domande pronte da toccare
+const QUICK = ['🕒 Orari di oggi', '🛵 Consegnate da me?', '🧇 Gusti e prezzi', '💬 Parla con Raffaella'];
 const TAB_PAGES = ['/', '/cart', '/orders', '/profile', '/promo', '/tessera', '/collab'];
 
 type Msg = { id: number; sender: 'user' | 'bot' | 'admin'; body: string; created_at: string };
@@ -93,10 +95,11 @@ export function ChatWidget() {
 
   useEffect(() => { if (open) { setUnread(0); setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50); } }, [open, msgs.length, sending]);
 
-  const send = async () => {
-    const body = text.trim();
+  const send = async (quick?: string) => {
+    const body = (quick ?? text).trim();
     if (!body || sending) return;
-    setText(''); setErr(''); setSending(true);
+    if (!quick) setText('');
+    setErr(''); setSending(true);
     const temp: Msg = { id: -Date.now(), sender: 'user', body, created_at: new Date().toISOString() };
     setMsgs((m) => [...m, temp]);
     track('chat_send', { page: path });
@@ -182,6 +185,15 @@ export function ChatWidget() {
             </View>
           );
         })}
+        {!msgs.some((m) => m.sender === 'user') && !sending ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+            {QUICK.map((q) => (
+              <Pressable key={q} onPress={() => send(q)} style={{ borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.pill, paddingVertical: 6, paddingHorizontal: 12, backgroundColor: Colors.card }}>
+                <Text style={{ color: Colors.primary, fontWeight: '700', fontSize: 14 }}>{q}</Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
         {sending ? (
           <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6 }}>
             <ActivityIndicator size="small" color={Colors.primary} />
@@ -205,7 +217,7 @@ export function ChatWidget() {
           }}
           style={{ flex: 1, maxHeight: 100, minHeight: 40, borderWidth: 1, borderColor: Colors.border, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 9, fontSize: 15, color: Colors.text, backgroundColor: Colors.background }}
         />
-        <Pressable onPress={send} disabled={!text.trim() || sending} accessibilityLabel="Invia"
+        <Pressable onPress={() => send()} disabled={!text.trim() || sending} accessibilityLabel="Invia"
           style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: text.trim() && !sending ? Colors.primary : Colors.border, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="send" size={18} color="#fff" />
         </Pressable>
