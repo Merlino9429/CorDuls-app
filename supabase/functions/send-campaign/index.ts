@@ -7,11 +7,12 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
 import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
 
-type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' };
+type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' };
 const CAMPAIGNS: Record<string, Cfg> = {
   'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
   'panettoncini-22-12': { code: '', percent: 0, kind: 'panettoncini' },
   'apertura-26-12': { code: '', percent: 0, kind: 'apertura' },
+  'grazie-26-12': { code: '', percent: 0, kind: 'grazie' },
 };
 const PANETTONCINO = 'a1dd9786-0ca8-4956-9ca6-8cef25c3b588';
 
@@ -186,6 +187,50 @@ async function renderApertura(campaign: string, best: Best[], first: string, ema
 </table></td></tr></table></body></html>`;
 }
 
+// ---- DEM di ringraziamento: grazie per oggi, ci vediamo domani 27 dicembre 19:00–23:00 ----
+async function renderGrazie(campaign: string, first: string, email: string) {
+  const main = `${SITE}/?${utm(campaign, 'bottone')}`;
+  const insta = `https://www.instagram.com/cor.duls`;
+  const unsub = await unsubscribeLink(email);
+  const hello = first ? `${esc(first)}, grazie di cuore` : 'Grazie di cuore';
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>Grazie da Cor Duls</title>
+<style>@media (max-width:520px){ .hero h1{font-size:28px!important} }</style></head>
+<body style="margin:0;padding:0;background:#FBF8F2">
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Grazie per questo Santo Stefano insieme! Domani, domenica 27 dicembre, ci vediamo dalle 19:00 alle 23:00.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <tr><td align="center" style="padding:4px 0 14px">
+    <img src="${SITE}/icons/icon-192.png" width="64" height="64" alt="Cor Duls" style="display:block;border-radius:16px;border:0">
+    <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
+  </td></tr>
+  <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:30px 24px;text-align:center;color:#fff">
+    <div style="font-size:44px;line-height:1">❤️</div>
+    <h1 style="margin:12px 0 10px;font-size:32px;line-height:1.15;color:#fff">${hello}!</h1>
+    <p style="margin:0;font-size:16px;line-height:1.5;opacity:.95">Per noi queste feste sono state dolcissime grazie a voi: ogni ordine, ogni messaggio e ogni sorriso ci hanno fatto sentire a casa. Per stasera le ordinazioni sono chiuse: ora ci riposiamo un attimo 😊</p>
+  </td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:2px dashed #A9458F;border-radius:18px"><tr><td align="center" style="padding:18px 16px">
+      <div style="font-size:12px;letter-spacing:2px;color:#76605A;font-weight:bold">CI VEDIAMO DOMANI · DOMENICA 27 DICEMBRE</div>
+      <div style="font-size:40px;font-weight:900;color:#A9458F;line-height:1.1;margin:6px 0">19:00 – 23:00 🥐</div>
+      <div style="font-size:14px;color:#76605A;line-height:1.45">Bubble waffle, cornetti ischitani e panettoncini, preparati al momento e consegnati caldi a casa tua.</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 0 6px">
+    <a href="${esc(main)}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;font-size:18px;padding:16px 40px;border-radius:999px;display:inline-block">Guarda il menu</a>
+  </td></tr>
+  <tr><td align="center" style="padding:14px 0 0;font-size:15px;line-height:1.5">
+    Seguici su Instagram per novità e gusti nuovi:<br>
+    <a href="${esc(insta)}" style="color:#A9458F;font-weight:bold;text-decoration:none">📸 @cor.duls</a>
+  </td></tr>
+  <tr><td align="center" style="padding:24px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
+    Ricevi questa email perché hai acconsentito a ricevere offerte da Cor Duls.<br>
+    <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
+
 async function render(campaign: string, cfg: { code: string; percent: number }, best: Best[], first: string, email: string) {
   const main = `${SITE}/ordina?code=${cfg.code}&${utm(campaign, 'bottone')}`;
   const unsub = await unsubscribeLink(email);
@@ -282,12 +327,16 @@ Deno.serve(handler(async (req) => {
       const unsub = await unsubscribeLink(r.email);
       return {
         from: FROM, to: [r.email],
-        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'apertura'
+        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'grazie'
+          ? `${first ? `${first}, g` : 'G'}razie di cuore ❤️ ci vediamo domani dalle 19:00`
+          : cfg.kind === 'apertura'
           ? `${first ? `${first}, o` : 'O'}ggi siamo aperti fino alle 23:00 🎄`
           : cfg.kind === 'panettoncini'
           ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
           : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
-        html: cfg.kind === 'apertura'
+        html: cfg.kind === 'grazie'
+          ? await renderGrazie(campaign, first, r.email)
+          : cfg.kind === 'apertura'
           ? await renderApertura(campaign, best, first, r.email, pan as { stock: number | null; image_url: string | null } | null)
           : cfg.kind === 'panettoncini' && pan
           ? await renderPanettoncini(campaign, first, r.email, pan as Parameters<typeof renderPanettoncini>[3])
