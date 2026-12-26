@@ -7,6 +7,7 @@ import { Colors, Radius, Spacing } from '@/constants/theme';
 import { formatDateTime } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { ChatConv } from '../chats';
+import { loadShortcuts, type Shortcut } from '@/components/ShortcutsEditor';
 
 type Msg = { id: number; sender: 'user' | 'bot' | 'admin'; body: string; created_at: string };
 
@@ -17,6 +18,9 @@ export default function AdminChat() {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [shortcuts, setShortcuts] = useState<Shortcut[]>([]);
+  const [menu, setMenu] = useState(false);
+  useEffect(() => { loadShortcuts().then(setShortcuts); }, []);
   const scroll = useRef<{ scrollToEnd: (o?: { animated?: boolean }) => void } | null>(null);
 
   const load = useCallback(async () => {
@@ -90,7 +94,26 @@ export default function AdminChat() {
       <View style={{ padding: Spacing.sm, gap: Spacing.sm, borderTopWidth: 1, borderTopColor: Colors.border, backgroundColor: Colors.card }}>
         <TextInput value={text} onChangeText={setText} placeholder="Rispondi come Raffaella…" placeholderTextColor={Colors.textMuted} multiline maxLength={2000}
           style={{ minHeight: 44, maxHeight: 120, borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, padding: 10, fontSize: 15, color: Colors.text, backgroundColor: Colors.background }} />
-        <Button title={busy ? 'Invio…' : 'Invia'} onPress={send} disabled={busy || !text.trim()} />
+        {menu ? (
+          <View style={{ borderWidth: 1, borderColor: Colors.border, borderRadius: Radius.md, backgroundColor: Colors.background, maxHeight: 260 }}>
+            <ScrollView>
+              {shortcuts.length ? shortcuts.map((q) => (
+                <Pressable key={q.id} onPress={() => { setText((t) => (t.trim() ? `${t.trim()} ${q.body}` : q.body)); setMenu(false); }}
+                  style={{ paddingVertical: 10, paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: Colors.border }}>
+                  <Text style={{ fontWeight: '700', color: Colors.text }}>{q.label}</Text>
+                  <Muted numberOfLines={1}>{q.body || '(testo vuoto: completalo in Impostazioni)'}</Muted>
+                </Pressable>
+              )) : <Muted style={{ padding: 12 }}>Nessuna risposta rapida: aggiungile in Impostazioni.</Muted>}
+            </ScrollView>
+          </View>
+        ) : null}
+        <Row style={{ gap: Spacing.sm }}>
+          <Pressable onPress={() => setMenu((m) => !m)} accessibilityLabel="Risposte rapide"
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: Colors.primary, borderRadius: Radius.md, paddingHorizontal: 12, height: 48, backgroundColor: menu ? Colors.primarySoft : Colors.card }}>
+            <Text style={{ color: Colors.primary, fontWeight: '800' }}>⚡ Rapide {menu ? '▴' : '▾'}</Text>
+          </Pressable>
+          <Button title={busy ? 'Invio…' : 'Invia'} onPress={send} disabled={busy || !text.trim()} style={{ flex: 1 }} />
+        </Row>
         <Muted>Quando rispondi tu, l'assistente automatico si ferma per questa chat.</Muted>
       </View>
     </KeyboardAvoidingView>

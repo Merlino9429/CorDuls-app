@@ -10,6 +10,7 @@ import { callFunction } from '@/lib/api';
 import { DraftHours, HoursEditor, fromDraft, toDraft } from '@/components/HoursEditor';
 import { hasHours, hoursText } from '@/lib/hours';
 import { nextOpenText, storeStatus } from '@/lib/storeStatus';
+import { ShortcutsEditor } from '@/components/ShortcutsEditor';
 
 export default function AdminSettings() {
   const [s, setS] = useState<StoreSettings | null>(null);
@@ -134,6 +135,8 @@ export default function AdminSettings() {
 
       <Subtitle>Chat clienti</Subtitle>
       <ToggleRow label="Chat in app" hint="Dopo 1 minuto nell'app si apre il saluto di Raffaella. Risponde l'assistente automatico; se serve, la chat passa a te in Admin → Chat clienti." value={s.chat_enabled !== false} onChange={(v) => set('chat_enabled', v)} />
+      <Subtitle>Risposte rapide della chat</Subtitle>
+      <ShortcutsEditor />
       <Subtitle>Alexa</Subtitle>
       <ToggleRow label="Annuncia i nuovi ordini su Alexa" hint="L'Echo dice numero, nome, consegna o ritiro, totale e orario (tramite Voice Monkey)" value={!!s.alexa_enabled} onChange={(v) => set('alexa_enabled', v)} />
       <Field label="Nome dello Speaker in Voice Monkey" value={s.alexa_device ?? ''} onChangeText={(v) => set('alexa_device', v)} autoCapitalize="none" placeholder="Es. laboratorio" />
