@@ -66,8 +66,9 @@ export async function unregisterPush() {
 
 /** Apre la schermata giusta quando l'utente tocca una notifica. */
 export function handleNotificationTap(response: Notifications.NotificationResponse) {
-  const data = response.notification.request.content.data as { type?: string; orderId?: string } | undefined;
+  const data = response.notification.request.content.data as { type?: string; orderId?: string; chatId?: string } | undefined;
   if (data?.orderId) router.push(`/order/${data.orderId}`);
+  else if (data?.chatId) router.push(`/admin/chat/${data.chatId}`);
   else if (data?.type === 'broadcast') router.push('/promo');
   else if (data?.type === 'loyalty') router.push('/tessera');
 }

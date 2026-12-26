@@ -11,6 +11,7 @@ import { CartProvider } from '@/lib/cart';
 import { AFTER_LOGIN_KEY } from '@/lib/track';
 import { GuestBarProvider, useGuestBar } from '@/lib/guestBar';
 import { PresencePing } from '@/lib/presence';
+import { ChatWidget } from '@/components/ChatWidget';
 import { Loading } from '@/components/ui';
 import { handleNotificationTap, registerForPush } from '@/lib/push';
 import '@/lib/installPrompt';
@@ -80,6 +81,7 @@ export default function RootLayout() {
         <PresencePing />
         <StatusBar style="dark" />
         <RootNavigator />
+        <ChatWidget />
       </CartProvider>
       </GuestBarProvider>
     </AuthProvider>

@@ -10,13 +10,14 @@ self.addEventListener('push', (event) => {
     body: msg.body || '',
     icon: '/icons/icon-192.png',
     badge: '/icons/badge-96.png',
-    tag: data.orderId ? 'order-' + data.orderId : undefined,
+    tag: data.orderId ? 'order-' + data.orderId : data.chatId ? 'chat-' + data.chatId : undefined,
     data,
   }));
 });
 
 function targetUrl(data) {
   if (data && data.orderId) return '/order/' + data.orderId;
+  if (data && data.chatId) return '/admin/chat/' + data.chatId;
   if (data && data.type === 'loyalty') return '/tessera';
   if (data && data.type === 'broadcast') return '/promo';
   return '/';

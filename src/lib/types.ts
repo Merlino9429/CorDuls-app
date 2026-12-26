@@ -105,6 +105,7 @@ export interface StoreSettings {
   preorder_days?: number | null;
   orders_email: string | null;
   alexa_enabled?: boolean;
+  chat_enabled?: boolean;
   alexa_device?: string | null;
   delivery_max_km: number | null;
   store_lat: number | null;

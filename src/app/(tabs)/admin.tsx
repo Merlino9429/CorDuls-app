@@ -26,14 +26,18 @@ const TILES: { title: string; hint: string; icon: keyof typeof Ionicons.glyphMap
 export default function AdminHome() {
   const { isAdmin, loading } = useAuth();
   const [stats, setStats] = useState({ active: 0, todayCount: 0, todayTotal: 0 });
+  const [chats, setChats] = useState({ waiting: 0, today: 0 });
 
   const load = useCallback(async () => {
     const startOfDay = new Date(); startOfDay.setHours(0, 0, 0, 0);
-    const [{ count }, { data: today }] = await Promise.all([
+    const [{ count }, { data: today }, { count: waiting }, { count: chatsToday }] = await Promise.all([
       supabase.from('orders').select('id', { count: 'exact', head: true }).in('status', ACTIVE_STATUSES),
       supabase.from('orders').select('total_cents,status').gte('created_at', startOfDay.toISOString())
         .not('status', 'in', '(pending_payment,payment_failed,cancelled)'),
+      supabase.from('chat_conversations').select('id', { count: 'exact', head: true }).eq('status', 'human'),
+      supabase.from('chat_conversations').select('id', { count: 'exact', head: true }).gt('user_messages', 0).gte('created_at', startOfDay.toISOString()),
     ]);
+    setChats({ waiting: waiting ?? 0, today: chatsToday ?? 0 });
     setStats({
       active: count ?? 0,
       todayCount: today?.length ?? 0,
@@ -46,6 +50,7 @@ export default function AdminHome() {
     if (!isAdmin) return;
     const ch = supabase.channel('admin-dashboard')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_conversations' }, () => load())
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [isAdmin, load]);
@@ -65,6 +70,16 @@ export default function AdminHome() {
           <Muted>{formatPrice(stats.todayTotal)}</Muted>
         </Card>
       </View>
+      <Card onPress={() => router.push('/admin/chats')} style={chats.waiting ? { borderColor: Colors.danger, borderWidth: 2 } : undefined}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>
+          <Ionicons name="chatbubbles-outline" size={26} color={chats.waiting ? Colors.danger : Colors.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: Colors.text }}>Chat clienti</Text>
+            <Muted>{chats.waiting ? `${chats.waiting} ${chats.waiting === 1 ? 'chat aspetta' : 'chat aspettano'} una tua risposta` : `${chats.today} oggi · l'assistente risponde in automatico`}</Muted>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
+        </View>
+      </Card>
       <LiveVisitors />
       <Card onPress={() => router.push('/admin/scan')} style={{ backgroundColor: Colors.primary, borderColor: Colors.primary }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.md }}>

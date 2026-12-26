@@ -72,6 +72,7 @@ export default function AdminSettings() {
       opening_hours: hasHours(hours) ? hoursText(hours) : s.opening_hours,
       accepting_orders: s.accepting_orders, orders_resume_at: resumeIso, orders_email: s.orders_email?.trim() || null, pickup_enabled: s.pickup_enabled, delivery_enabled: s.delivery_enabled,
       cash_enabled: s.cash_enabled,
+      chat_enabled: s.chat_enabled !== false,
       alexa_enabled: !!s.alexa_enabled, alexa_device: s.alexa_device?.trim() || null,
       card_payments_enabled: s.card_payments_enabled,
       delivery_fee_cents: parsePrice(fee) ?? 0,
@@ -131,6 +132,8 @@ export default function AdminSettings() {
         </>
       ) : null}
 
+      <Subtitle>Chat clienti</Subtitle>
+      <ToggleRow label="Chat in app" hint="Dopo 1 minuto nell'app si apre il saluto di Raffaella. Risponde l'assistente automatico; se serve, la chat passa a te in Admin → Chat clienti." value={s.chat_enabled !== false} onChange={(v) => set('chat_enabled', v)} />
       <Subtitle>Alexa</Subtitle>
       <ToggleRow label="Annuncia i nuovi ordini su Alexa" hint="L'Echo dice numero, nome, consegna o ritiro, totale e orario (tramite Voice Monkey)" value={!!s.alexa_enabled} onChange={(v) => set('alexa_enabled', v)} />
       <Field label="Nome dello Speaker in Voice Monkey" value={s.alexa_device ?? ''} onChangeText={(v) => set('alexa_device', v)} autoCapitalize="none" placeholder="Es. laboratorio" />
