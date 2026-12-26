@@ -7,10 +7,11 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
 import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
 
-type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' };
+type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' };
 const CAMPAIGNS: Record<string, Cfg> = {
   'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
   'panettoncini-22-12': { code: '', percent: 0, kind: 'panettoncini' },
+  'apertura-26-12': { code: '', percent: 0, kind: 'apertura' },
 };
 const PANETTONCINO = 'a1dd9786-0ca8-4956-9ca6-8cef25c3b588';
 
@@ -98,20 +99,91 @@ function pickBest(list: Best[], n = 4) {
 }
 
 function card(b: Best, campaign: string, code: string, percent: number) {
-  const href = `${SITE}/ordina?p=${b.product_id}${b.option_id ? `&o=${b.option_id}` : ''}&code=${code}&${utm(campaign, 'prodotto')}`;
+  const href = `${SITE}/ordina?p=${b.product_id}${b.option_id ? `&o=${b.option_id}` : ''}${code ? `&code=${code}` : ''}&${utm(campaign, 'prodotto')}`;
   const discounted = Math.round(b.price_cents * (100 - percent) / 100);
+  const price = percent > 0
+    ? `<span style="text-decoration:line-through;color:#A08F89">${eur(b.price_cents)}</span>
+          <b style="color:#A9458F;font-size:17px;margin-left:4px">${eur(discounted)}</b>`
+    : `<b style="color:#A9458F;font-size:17px">${eur(b.price_cents)}</b>`;
   return `<td class="col" width="50%" valign="top" style="padding:6px">
     <a href="${esc(href)}" style="text-decoration:none;color:#2B1611;display:block;background:#fff;border:1px solid #EADFD6;border-radius:16px;overflow:hidden">
       ${b.image_url ? `<img src="${esc(b.image_url)}" width="260" alt="${esc(b.product_name)}" class="pimg" style="display:block;width:100%;height:150px;object-fit:cover;border:0">` : ''}
       <div style="padding:10px 12px 12px">
         <div style="font-size:17px;font-weight:bold;line-height:1.2">${esc(b.option_name ?? b.product_name)}</div>
         ${b.option_name ? `<div style="font-size:13px;color:#76605A;margin-top:2px">${esc(b.product_name)}</div>` : ''}
-        <div style="margin-top:8px;font-size:14px"><span style="text-decoration:line-through;color:#A08F89">${eur(b.price_cents)}</span>
-          <b style="color:#A9458F;font-size:17px;margin-left:4px">${eur(discounted)}</b></div>
+        <div style="margin-top:8px;font-size:14px">${price}</div>
         <div style="margin-top:10px;background:#A9458F;color:#fff;font-weight:bold;font-size:14px;text-align:center;padding:9px 0;border-radius:999px">Ordina questo →</div>
       </div>
     </a>
   </td>`;
+}
+
+// ---- DEM apertura speciale di oggi 26 dicembre, 15:00–23:00 ----
+async function renderApertura(campaign: string, best: Best[], first: string, email: string, pan: { stock: number | null; image_url: string | null } | null) {
+  const main = `${SITE}/?${utm(campaign, 'bottone')}`;
+  const unsub = await unsubscribeLink(email);
+  const rows: string[] = [];
+  for (let i = 0; i < best.length; i += 2) rows.push(`<tr>${best.slice(i, i + 2).map((b) => card(b, campaign, '', 0)).join('')}</tr>`);
+  const hello = first ? `Ciao ${esc(first)},` : 'Ciao,';
+  const panLink = `${SITE}/product/${PANETTONCINO}?${utm(campaign, 'panettoncini')}`;
+  const panBox = pan && pan.stock !== 0 ? `
+  <tr><td style="padding:18px 0 0">
+    <a href="${esc(panLink)}" style="text-decoration:none;color:#fff;display:block;background:#2B1611;border-radius:18px;overflow:hidden">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        ${pan.image_url ? `<td width="38%" valign="middle" style="padding:0"><img src="${esc(pan.image_url)}" width="200" alt="Panettoncino" style="display:block;width:100%;height:150px;object-fit:cover;border:0"></td>` : ''}
+        <td valign="middle" style="padding:14px 16px">
+          <div style="display:inline-block;background:#F5D27A;color:#2B1611;font-weight:900;font-size:11px;letter-spacing:2px;padding:4px 10px;border-radius:999px">✨ LIMITED EDITION</div>
+          <div style="font-size:19px;font-weight:bold;margin-top:8px">Panettoncini artigianali</div>
+          <div style="font-size:14px;color:#F3E6DE;margin-top:2px">9 gusti, 10 € l'uno.${pan.stock != null && pan.stock <= 40 ? ` Ne restano solo <b style="color:#F5D27A">${pan.stock}</b>.` : ''}</div>
+          <div style="font-size:14px;color:#F5D27A;font-weight:bold;margin-top:8px">Scegli i gusti →</div>
+        </td>
+      </tr></table>
+    </a>
+  </td></tr>` : '';
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>Oggi apertura speciale</title>
+<style>@media (max-width:520px){ .col{padding:4px!important} .hero h1{font-size:28px!important} .pimg{height:120px!important} }</style></head>
+<body style="margin:0;padding:0;background:#FBF8F2">
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Oggi, sabato 26 dicembre, apriamo prima: ordini dalle 15:00 alle 23:00, consegnati caldi a casa tua.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <tr><td align="center" style="padding:4px 0 14px">
+    <img src="${SITE}/icons/icon-192.png" width="64" height="64" alt="Cor Duls" style="display:block;border-radius:16px;border:0">
+    <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
+  </td></tr>
+  <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:30px 24px;text-align:center;color:#fff">
+    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">🎄 APERTURA SPECIALE</div>
+    <div style="font-size:14px;letter-spacing:1px;opacity:.9;margin-top:14px">${hello}</div>
+    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">Oggi apriamo<br>alle 15:00 🧇</h1>
+    <p style="margin:0;font-size:16px;line-height:1.45;opacity:.95">Santo Stefano è più dolce: bubble waffle e cornetti ischitani preparati al momento, consegnati caldi a casa tua.</p>
+  </td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:2px dashed #A9458F;border-radius:18px"><tr><td align="center" style="padding:18px 16px">
+      <div style="font-size:12px;letter-spacing:2px;color:#76605A;font-weight:bold">SOLO OGGI · SABATO 26 DICEMBRE</div>
+      <div style="font-size:40px;font-weight:900;color:#A9458F;line-height:1.1;margin:6px 0">15:00 – 23:00</div>
+      <div style="font-size:14px;color:#76605A;line-height:1.45">Merenda, dopocena o voglia improvvisa: ordina quando vuoi.<br>Puoi anche scegliere tu l'orario di consegna.</div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 0 6px">
+    <a href="${esc(main)}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;font-size:18px;padding:16px 40px;border-radius:999px;display:inline-block">Ordina ora</a>
+  </td></tr>
+  ${panBox}
+  <tr><td style="padding:22px 0 6px"><div style="font-size:20px;font-weight:bold">🔥 I più ordinati</div>
+    <div style="font-size:14px;color:#76605A;margin-top:2px">Tocca un dolce: lo mettiamo nel carrello e vai dritto alla cassa.</div></td></tr>
+  <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows.join('')}</table></td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #EADFD6;border-radius:16px"><tr><td style="padding:14px 16px;font-size:14px;line-height:1.6">
+      🛵 Consegna a Lodi e dintorni: <b>1 €</b>, <b>gratis sopra 30 €</b><br>
+      💳 Paghi con carta, Apple Pay o Google Pay<br>
+      🕒 Oggi ordini aperti <b>dalle 15:00 alle 23:00</b>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:20px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
+    Ricevi questa email perché hai acconsentito a ricevere offerte da Cor Duls.<br>
+    <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
 }
 
 async function render(campaign: string, cfg: { code: string; percent: number }, best: Best[], first: string, email: string) {
@@ -177,8 +249,10 @@ Deno.serve(handler(async (req) => {
   if (!apiKey) throw new HttpError('Email non configurate', 500);
 
   const { data: bestRaw } = cfg.kind === 'panettoncini' ? { data: [] } : await admin.rpc('best_sellers', { p_limit: 12 });
+  // nella DEM dell'apertura i panettoncini hanno il loro riquadro: fuori dalla griglia
+  if (cfg.kind === 'apertura' && Array.isArray(bestRaw)) (bestRaw as Best[]).splice(0, bestRaw.length, ...(bestRaw as Best[]).filter((b) => b.product_id !== PANETTONCINO));
   const best = pickBest((bestRaw ?? []) as Best[]);
-  const { data: pan } = cfg.kind === 'panettoncini'
+  const { data: pan } = cfg.kind === 'panettoncini' || cfg.kind === 'apertura'
     ? await admin.from('products').select('stock,image_url,gallery').eq('id', PANETTONCINO).maybeSingle()
     : { data: null };
 
@@ -208,10 +282,14 @@ Deno.serve(handler(async (req) => {
       const unsub = await unsubscribeLink(r.email);
       return {
         from: FROM, to: [r.email],
-        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'panettoncini'
+        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'apertura'
+          ? `${first ? `${first}, o` : 'O'}ggi apriamo alle 15:00 🎄 ordini fino alle 23:00`
+          : cfg.kind === 'panettoncini'
           ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
           : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
-        html: cfg.kind === 'panettoncini' && pan
+        html: cfg.kind === 'apertura'
+          ? await renderApertura(campaign, best, first, r.email, pan as { stock: number | null; image_url: string | null } | null)
+          : cfg.kind === 'panettoncini' && pan
           ? await renderPanettoncini(campaign, first, r.email, pan as Parameters<typeof renderPanettoncini>[3])
           : await render(campaign, cfg, best, first, r.email),
         headers: { 'List-Unsubscribe': `<${unsub}>` },
