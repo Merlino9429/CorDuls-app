@@ -141,10 +141,10 @@ async function renderApertura(campaign: string, best: Best[], first: string, ema
     </a>
   </td></tr>` : '';
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only"><title>Oggi apertura speciale</title>
+<meta name="color-scheme" content="light only"><title>Oggi aperti fino alle 23:00</title>
 <style>@media (max-width:520px){ .col{padding:4px!important} .hero h1{font-size:28px!important} .pimg{height:120px!important} }</style></head>
 <body style="margin:0;padding:0;background:#FBF8F2">
-<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Oggi, sabato 26 dicembre, apriamo prima: ordini dalle 15:00 alle 23:00, consegnati caldi a casa tua.</div>
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Oggi, sabato 26 dicembre, siamo aperti fino alle 23:00: ordina e te lo portiamo caldo a casa.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
   <tr><td align="center" style="padding:4px 0 14px">
@@ -154,13 +154,13 @@ async function renderApertura(campaign: string, best: Best[], first: string, ema
   <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:30px 24px;text-align:center;color:#fff">
     <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">🎄 APERTURA SPECIALE</div>
     <div style="font-size:14px;letter-spacing:1px;opacity:.9;margin-top:14px">${hello}</div>
-    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">Oggi apriamo<br>alle 15:00 🧇</h1>
+    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">Oggi siamo aperti<br>fino alle 23:00 🧇</h1>
     <p style="margin:0;font-size:16px;line-height:1.45;opacity:.95">Santo Stefano è più dolce: bubble waffle e cornetti ischitani preparati al momento, consegnati caldi a casa tua.</p>
   </td></tr>
   <tr><td style="padding:16px 0 0">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:2px dashed #A9458F;border-radius:18px"><tr><td align="center" style="padding:18px 16px">
       <div style="font-size:12px;letter-spacing:2px;color:#76605A;font-weight:bold">SOLO OGGI · SABATO 26 DICEMBRE</div>
-      <div style="font-size:40px;font-weight:900;color:#A9458F;line-height:1.1;margin:6px 0">15:00 – 23:00</div>
+      <div style="font-size:40px;font-weight:900;color:#A9458F;line-height:1.1;margin:6px 0">fino alle 23:00</div>
       <div style="font-size:14px;color:#76605A;line-height:1.45">Merenda, dopocena o voglia improvvisa: ordina quando vuoi.<br>Puoi anche scegliere tu l'orario di consegna.</div>
     </td></tr></table>
   </td></tr>
@@ -175,7 +175,7 @@ async function renderApertura(campaign: string, best: Best[], first: string, ema
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:1px solid #EADFD6;border-radius:16px"><tr><td style="padding:14px 16px;font-size:14px;line-height:1.6">
       🛵 Consegna a Lodi e dintorni: <b>1 €</b>, <b>gratis sopra 30 €</b><br>
       💳 Paghi con carta, Apple Pay o Google Pay<br>
-      🕒 Oggi ordini aperti <b>dalle 15:00 alle 23:00</b>
+      🕒 Oggi ordini aperti <b>fino alle 23:00</b>
     </td></tr></table>
   </td></tr>
   <tr><td align="center" style="padding:20px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
@@ -283,7 +283,7 @@ Deno.serve(handler(async (req) => {
       return {
         from: FROM, to: [r.email],
         subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'apertura'
-          ? `${first ? `${first}, o` : 'O'}ggi apriamo alle 15:00 🎄 ordini fino alle 23:00`
+          ? `${first ? `${first}, o` : 'O'}ggi siamo aperti fino alle 23:00 🎄`
           : cfg.kind === 'panettoncini'
           ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
           : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
