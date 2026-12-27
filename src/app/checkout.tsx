@@ -134,8 +134,10 @@ export default function CheckoutScreen() {
 
   if (!settings) return <Loading />;
 
+  // regalo "consegna gratis" (promo personale): si somma agli altri sconti
+  const freeDeliveryGift = gifts.find((p) => p.free_delivery && subtotal >= p.min_order_cents) ?? null;
   const deliveryFee = fulfillment === 'delivery'
-    ? (settings.delivery_free_over_cents != null && subtotal >= settings.delivery_free_over_cents ? 0 : settings.delivery_fee_cents)
+    ? (freeDeliveryGift || (settings.delivery_free_over_cents != null && subtotal >= settings.delivery_free_over_cents) ? 0 : settings.delivery_fee_cents)
     : 0;
   const belowMinimum = fulfillment === 'delivery' && subtotal < settings.delivery_min_order_cents;
   const status = storeStatus(settings);
@@ -514,7 +516,7 @@ export default function CheckoutScreen() {
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>{reward.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(rewardDiscount)}</Text></Row>
         ) : null}
         {fulfillment === 'delivery' ? (
-          <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>Consegna</Muted><Text style={{ color: Colors.text }}>{deliveryFee === 0 ? 'Gratis' : formatPrice(deliveryFee)}</Text></Row>
+          <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>Consegna{freeDeliveryGift && deliveryFee === 0 ? ' 🎁 regalo per te' : ''}</Muted><Text style={{ color: deliveryFee === 0 ? Colors.success : Colors.text, fontWeight: deliveryFee === 0 ? '700' : '400' }}>{deliveryFee === 0 ? 'Gratis' : formatPrice(deliveryFee)}</Text></Row>
         ) : null}
         <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
           <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>Totale stimato</Text>

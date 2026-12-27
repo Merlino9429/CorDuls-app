@@ -361,6 +361,23 @@ Deno.serve(handler(async (req) => {
   }
   const discount = best?.discount ?? 0;
 
+  // promo "consegna gratis" (es. regalo personale): si somma agli altri sconti, anche con un codice
+  let freeDeliveryPromo: string | null = null;
+  if (user) {
+    const { data: fd } = await admin.from('promotions').select('id, single_use, min_order_cents').eq('active', true).eq('free_delivery', true)
+      .is('code', null).or(`user_id.is.null,user_id.eq.${user.id}`)
+      .or(`starts_at.is.null,starts_at.lte.${now}`).or(`ends_at.is.null,ends_at.gte.${now}`);
+    for (const p of fd ?? []) {
+      if (subtotal < p.min_order_cents) continue;
+      if (p.single_use) {
+        const { count } = await admin.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
+          .eq('free_delivery_promo_id', p.id).not('status', 'in', '(pending_payment,payment_failed,cancelled)');
+        if (count) continue;
+      }
+      freeDeliveryPromo = p.id; break;
+    }
+  }
+
   // ---- consegna ----
   let deliveryFee = 0;
   if (body.fulfillment === 'delivery' && !bar) {
@@ -368,7 +385,8 @@ Deno.serve(handler(async (req) => {
       throw new HttpError(`Ordine minimo per la consegna: € ${(settings.delivery_min_order_cents / 100).toFixed(2)}`);
     }
     const free = settings.delivery_free_over_cents != null && subtotal >= settings.delivery_free_over_cents;
-    deliveryFee = free ? 0 : settings.delivery_fee_cents;
+    deliveryFee = free || freeDeliveryPromo ? 0 : settings.delivery_fee_cents;
+    if (free) freeDeliveryPromo = null; // gratis comunque: il regalo resta per la prossima volta
   }
 
   // ---- raggio massimo di consegna (non mostrato prima: si controlla solo qui, all'invio) ----
@@ -425,6 +443,7 @@ Deno.serve(handler(async (req) => {
     delivery_fee_cents: deliveryFee,
     total_cents: total,
     promotion_id: best?.id ?? null,
+    free_delivery_promo_id: body.fulfillment === 'delivery' ? freeDeliveryPromo : null,
     promo_code: promoCode || null,
     reward_id: reward?.id ?? null,
     reward_title: reward?.title ?? null,

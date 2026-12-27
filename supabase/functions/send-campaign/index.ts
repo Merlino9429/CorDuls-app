@@ -7,13 +7,15 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
 import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
 
-type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' | 'novita' };
+type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' | 'novita' | 'regalo' };
 const CAMPAIGNS: Record<string, Cfg> = {
   'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
   'panettoncini-22-12': { code: '', percent: 0, kind: 'panettoncini' },
   'apertura-26-12': { code: '', percent: 0, kind: 'apertura' },
   'grazie-26-12': { code: '', percent: 0, kind: 'grazie' },
   'cornetti-novita-27-12': { code: '', percent: 0, kind: 'novita' },
+  // email personale (solo con user_id): consegna gratis a chi ha lasciato i cornetti nel carrello
+  'regalo-consegna-28-12': { code: '', percent: 0, kind: 'regalo' },
 };
 const PANETTONCINO = 'a1dd9786-0ca8-4956-9ca6-8cef25c3b588';
 
@@ -315,6 +317,46 @@ async function renderNovita(campaign: string, first: string, email: string) {
 </table></td></tr></table></body></html>`;
 }
 
+// ---- email personale: consegna gratis + secondo a metà ----
+async function renderRegalo(campaign: string, first: string, email: string) {
+  const d = await loadNovita();
+  const unsub = await unsubscribeLink(email);
+  const hello = first ? `Ciao ${esc(first)},` : 'Ciao,';
+  const href = (id: string, c: string) => `${SITE}/ordina?p=${CORNETTO}&o=${id}&then=product&${utm(campaign, c)}`;
+  const btn = (id: string, label: string, c: string) => `<a href="${esc(href(id, c))}" style="display:block;background:#A9458F;color:#fff;font-weight:bold;font-size:16px;text-align:center;padding:14px 10px;border-radius:999px;text-decoration:none;margin-top:10px">${label}</a>`;
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>Un regalo per te</title></head>
+<body style="margin:0;padding:0;background:#FBF8F2">
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">I tuoi cornetti ti aspettano: per te la consegna è gratis, e il secondo lo paghi la metà.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <tr><td align="center" style="padding:4px 0 14px">
+    <img src="${SITE}/icons/icon-192.png" width="64" height="64" alt="Cor Duls" style="display:block;border-radius:16px;border:0">
+  </td></tr>
+  <tr><td style="background:#fff;border-radius:22px;overflow:hidden;border:2px solid #A9458F">
+    ${d.image ? `<img src="${esc(d.image)}" width="520" alt="Cornetto ischitano" style="display:block;width:100%;height:220px;object-fit:cover;border:0">` : ''}
+    <div style="padding:22px 22px 24px">
+      <div style="font-size:16px">${hello}</div>
+      <h1 style="margin:8px 0 10px;font-size:26px;line-height:1.2;color:#2B1611">I tuoi cornetti ti aspettano 🥐</h1>
+      <p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:#4A3530">Ieri sera avevi scelto il <b>Raffaello</b> e il <b>Caramella Mou senza lattosio</b>. Per il tuo primo ordine abbiamo pensato a un regalo:</p>
+      <div style="background:#F5E3EF;border:2px dashed #A9458F;border-radius:16px;padding:16px;text-align:center">
+        <div style="font-size:22px;font-weight:900;color:#A9458F">🛵 Consegna gratis per te</div>
+        <div style="font-size:15px;margin-top:6px">+ il secondo cornetto lo paghi la metà</div>
+        <div style="font-size:13px;color:#76605A;margin-top:8px">Si applica da solo alla cassa, con il tuo account. Valido fino a domenica 3 gennaio.</div>
+      </div>
+      <p style="margin:16px 0 0;font-size:15px;line-height:1.5;color:#4A3530">Oggi siamo chiusi, ma puoi già ordinare per <b>domani, martedì, dalle 19:00</b>.</p>
+      ${btn('74b2cd5c-fc52-47d5-a95f-8557c4838906', 'Inizia dal Raffaello →', 'raffaello')}
+      ${btn('0631b49b-9ecb-4a2f-bc4e-c66956ef4135', 'Inizia dal Caramella Mou →', 'caramella-mou')}
+      <p style="margin:16px 0 0;font-size:14px;color:#76605A">A presto,<br>Raffaella di Cor Duls</p>
+    </div>
+  </td></tr>
+  <tr><td align="center" style="padding:20px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
+    <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
+
 async function render(campaign: string, cfg: { code: string; percent: number }, best: Best[], first: string, email: string) {
   const main = `${SITE}/ordina?code=${cfg.code}&${utm(campaign, 'bottone')}`;
   const unsub = await unsubscribeLink(email);
@@ -389,7 +431,15 @@ Deno.serve(handler(async (req) => {
   type R = { email: string; name: string | null };
   let recipients: R[] = [];
   const testTo = normEmail(body.test_to);
-  if (testTo) {
+  if (cfg.kind === 'regalo' && !testTo) {
+    // email personale: solo al cliente indicato, e solo se ha dato il consenso
+    const uid = String(body.user_id ?? '');
+    if (!uid) throw new HttpError('Serve user_id per questa campagna', 400);
+    const { data: p } = await admin.from('profiles').select('email, full_name').eq('id', uid).eq('marketing_consent', true).maybeSingle();
+    const e = normEmail(p?.email);
+    const { data: done } = await admin.from('campaign_sends').select('email').eq('campaign', campaign).eq('email', e);
+    recipients = p && validEmail(e) && !done?.length ? [{ email: e, name: p.full_name }] : [];
+  } else if (testTo) {
     if (!validEmail(testTo)) throw new HttpError('Email di prova non valida', 400);
     recipients = [{ email: testTo, name: String(body.test_name ?? '') || null }];
   } else {
@@ -411,7 +461,9 @@ Deno.serve(handler(async (req) => {
       const unsub = await unsubscribeLink(r.email);
       return {
         from: FROM, to: [r.email],
-        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'novita'
+        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'regalo'
+          ? `${first ? `${first}, u` : 'U'}n regalo per te: consegna gratis 🛵`
+          : cfg.kind === 'novita'
           ? `${first ? `${first}, d` : 'D'}ue cornetti nuovi 🥐 il secondo lo paghi la metà`
           : cfg.kind === 'grazie'
           ? `${first ? `${first}, g` : 'G'}razie di cuore ❤️ ci vediamo domani dalle 19:00`
@@ -420,7 +472,9 @@ Deno.serve(handler(async (req) => {
           : cfg.kind === 'panettoncini'
           ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
           : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
-        html: cfg.kind === 'novita'
+        html: cfg.kind === 'regalo'
+          ? await renderRegalo(campaign, first, r.email)
+          : cfg.kind === 'novita'
           ? await renderNovita(campaign, first, r.email)
           : cfg.kind === 'grazie'
           ? await renderGrazie(campaign, first, r.email)

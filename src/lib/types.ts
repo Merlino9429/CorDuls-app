@@ -91,6 +91,8 @@ export interface Promotion {
   single_use?: boolean;
   /** promo "secondo a metà": prodotto e gusti che la fanno scattare */
   rule?: { product_id?: string; option_names?: string[] } | null;
+  /** azzera la consegna, in aggiunta agli altri sconti */
+  free_delivery?: boolean;
 }
 
 export interface StoreSettings {
