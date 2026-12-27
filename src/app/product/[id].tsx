@@ -11,10 +11,13 @@ import { formatPrice } from '@/lib/format';
 import { maxPaid } from '@/lib/bonus';
 import { discounted, useAutoPercent } from '@/lib/autoPromo';
 import { supabase } from '@/lib/supabase';
-import type { ModifierGroup, Product } from '@/lib/types';
+import type { ModifierGroup, Product, Promotion } from '@/lib/types';
+import { isLive } from '@/lib/autoPromo';
+import { qualifies } from '@/lib/promoRules';
 
 export default function ProductScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, second } = useLocalSearchParams<{ id: string; second?: string }>();
+  const [halfPromo, setHalfPromo] = useState<Promotion | null>(null);
   const [product, setProduct] = useState<Product | null>(null);
   const [groups, setGroups] = useState<ModifierGroup[]>([]);
   const [selected, setSelected] = useState<Record<string, string[]>>({}); // group_id -> option ids
@@ -36,10 +39,13 @@ export default function ProductScreen() {
         const list = ((data ?? []) as unknown as { modifier_groups: ModifierGroup | null }[])
           .map((r) => r.modifier_groups)
           .filter((g): g is ModifierGroup => !!g && g.active)
-          .map((g) => ({ ...g, modifier_options: (g.modifier_options ?? []).filter((o) => o.available).sort((a, b) => a.sort_order - b.sort_order) }))
+          .map((g) => ({ ...g, modifier_options: (g.modifier_options ?? []).filter((o) => o.available && (!o.only_products?.length || o.only_products.includes(id))).sort((a, b) => a.sort_order - b.sort_order) }))
           .filter((g) => g.modifier_options.length > 0);
         setGroups(list);
       });
+    // promo "il secondo a metà" legata a questo prodotto
+    supabase.from('promotions').select('*').eq('active', true).eq('discount_type', 'second_half').is('user_id', null)
+      .then(({ data }) => setHalfPromo(((data as Promotion[]) ?? []).find((p) => isLive(p) && p.rule?.product_id === id) ?? null));
     // combo a scelta che contengono questo prodotto: le proponiamo al cliente
     supabase.from('combo_slot_products').select('combo_slots(combos(id, name, price_cents, available))').eq('product_id', id)
       .then(({ data }) => {
@@ -56,6 +62,15 @@ export default function ProductScreen() {
     (g.modifier_options ?? []).filter((o) => selected[g.id]?.includes(o.id))
       // il prezzo fisso del gruppo si conta una volta, sulla prima opzione scelta
       .map((o, i) => ({ id: o.id, group: g.name, name: o.name, price_cents: o.price_cents + (i === 0 ? g.price_cents ?? 0 : 0) }))), [groups, selected]);
+
+  // dal link dell'email (secondo a metà) si va dritti alla cassa; altrimenti si torna indietro
+  const leave = () => {
+    if (second) router.replace('/checkout');
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
+  const halfNames = (halfPromo?.rule?.option_names ?? []).map((n) => n.toLowerCase());
+  const inCartQualifying = halfPromo ? lines.find((l) => qualifies(halfPromo, { product_id: l.id, option_names: (l.options ?? []).map((o) => o.name), unit_cents: l.price_cents, qty: l.quantity })) : undefined;
 
   if (!product) return <Loading />;
 
@@ -106,7 +121,7 @@ export default function ProductScreen() {
         notes: notes.trim() || undefined, options: opts, bonus_every: product.bonus_every ?? undefined,
       }, n);
     }
-    router.back();
+    leave();
   };
 
   const addToCart = () => {
@@ -121,7 +136,7 @@ export default function ProductScreen() {
       type: 'product', id: product.id, name: product.name, price_cents: unit, image_url: product.image_url,
       notes: notes.trim() || undefined, options: chosen.length ? chosen : undefined, bonus_every: product.bonus_every ?? undefined,
     }, qty);
-    router.back();
+    leave();
   };
 
   return (
@@ -144,6 +159,22 @@ export default function ProductScreen() {
       {product.description ? <Muted style={{ fontSize: 16, marginBottom: Spacing.md }}>{product.description}</Muted> : null}
       {product.allergens ? <Muted style={{ marginBottom: Spacing.md }}>Allergeni: {product.allergens}</Muted> : null}
 
+      {halfPromo ? (
+        <Card style={{ backgroundColor: '#2B1611', borderColor: '#2B1611' }}>
+          {inCartQualifying ? (
+            <>
+              <Text style={{ color: '#F5D27A', fontWeight: '900', fontSize: 17 }}>🎉 {inCartQualifying.options?.[0]?.name ?? 'Il tuo cornetto'} è nel carrello!</Text>
+              <Text style={{ color: '#fff', marginTop: 4, fontSize: 15 }}>Ora scegli il secondo: <Text style={{ fontWeight: '900', color: '#F5D27A' }}>lo paghi la metà</Text>. Scegli il gusto qui sotto, oppure un altro dolce dal menu.</Text>
+              <Pressable onPress={() => router.replace('/')} style={{ marginTop: 6 }}><Text style={{ color: '#F5D27A', fontWeight: '800' }}>Scegli dal menu →</Text></Pressable>
+            </>
+          ) : (
+            <>
+              <Text style={{ color: '#F5D27A', fontWeight: '900', fontSize: 16 }}>🆕 {halfPromo.title}</Text>
+              {halfPromo.description ? <Text style={{ color: '#fff', marginTop: 4 }}>{halfPromo.description}</Text> : null}
+            </>
+          )}
+        </Card>
+      ) : null}
       {combos.map((c) => (
         <Card key={c.id} onPress={() => router.replace(`/combo/${c.id}`)} style={{ backgroundColor: Colors.primarySoft, borderColor: Colors.primary }}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -245,7 +276,9 @@ export default function ProductScreen() {
                     {on ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text> : null}
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 16, color: Colors.text, fontWeight: o.description ? '700' : '400' }}>{o.name}</Text>
+                    <Text style={{ fontSize: 16, color: Colors.text, fontWeight: o.description ? '700' : '400' }}>
+                      {o.name}{halfNames.includes(o.name.toLowerCase()) ? <Text style={{ color: Colors.primary, fontWeight: '900', fontSize: 12 }}>  🆕 NOVITÀ</Text> : null}
+                    </Text>
                     {o.description ? <Muted style={{ marginTop: 2 }}>{o.description}</Muted> : null}
                   </View>
                   {o.price_cents ? <Text style={{ fontSize: 15, color: Colors.text }}>+ {formatPrice(o.price_cents)}</Text>

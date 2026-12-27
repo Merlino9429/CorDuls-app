@@ -1,4 +1,5 @@
-// Link diretto dalle email: /ordina?p=<prodotto>&o=<gusto>&code=<codice>
+// Link diretto dalle email: /ordina?p=<prodotto>&o=<gusto>&code=<codice>[&then=product]
+// then=product: dopo aver messo il prodotto nel carrello apre di nuovo il prodotto per scegliere il secondo.
 // Mette il prodotto nel carrello, salva il codice sconto e apre il checkout.
 // Senza prodotto (?code=... soltanto) salva il codice e apre il menu.
 import { router, useLocalSearchParams } from 'expo-router';
@@ -10,7 +11,7 @@ import { supabase } from '@/lib/supabase';
 import { track } from '@/lib/track';
 
 export default function OrdinaLink() {
-  const { p, o, code } = useLocalSearchParams<{ p?: string; o?: string; code?: string }>();
+  const { p, o, code, then } = useLocalSearchParams<{ p?: string; o?: string; code?: string; then?: string }>();
   const { add, lines, ready } = useCart();
   const done = useRef(false);
 
@@ -41,9 +42,11 @@ export default function OrdinaLink() {
           options: options.length ? options : undefined, bonus_every: product.bonus_every ?? undefined,
         });
       }
-      router.replace('/checkout');
+      // promo "il secondo a metà": dopo il primo si sceglie subito il secondo gusto
+      if (then === 'product') router.replace(`/product/${product.id}?second=1`);
+      else router.replace('/checkout');
     })();
-  }, [p, o, code, add, lines, ready]);
+  }, [p, o, code, then, add, lines, ready]);
 
   return <Loading />;
 }

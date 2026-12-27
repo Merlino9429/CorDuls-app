@@ -56,6 +56,7 @@ export const ACTIVE_STATUSES: OrderStatus[] = ['received', 'preparing', 'ready',
 export function promoLabel(p: Pick<Promotion, 'discount_type' | 'discount_value'>) {
   if (p.discount_type === 'percent') return `-${p.discount_value}%`;
   if (p.discount_type === 'fixed') return `-${formatPrice(p.discount_value)}`;
+  if (p.discount_type === 'second_half') return '2° a metà';
   return null;
 }
 

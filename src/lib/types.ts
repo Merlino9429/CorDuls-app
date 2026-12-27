@@ -69,7 +69,7 @@ export interface ComboSlot {
   combo_slot_modifier_rules?: { group_id: string; mode: SlotRuleMode; max_select: number | null }[];
 }
 
-export type DiscountType = 'percent' | 'fixed' | 'none';
+export type DiscountType = 'percent' | 'fixed' | 'none' | 'second_half';
 
 export interface Promotion {
   id: string;
@@ -89,6 +89,8 @@ export interface Promotion {
   user_id?: string | null;
   /** usabile una sola volta per cliente */
   single_use?: boolean;
+  /** promo "secondo a metà": prodotto e gusti che la fanno scattare */
+  rule?: { product_id?: string; option_names?: string[] } | null;
 }
 
 export interface StoreSettings {
@@ -204,6 +206,8 @@ export interface ModifierOption {
   price_cents: number;
   available: boolean;
   sort_order: number;
+  /** gusto riservato a questi prodotti (vuoto = tutti quelli del gruppo) */
+  only_products?: string[] | null;
 }
 
 export interface ModifierGroup {

@@ -10,6 +10,7 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { currentOrNext, hoursText, isOpenAt, whenLabel, type Hours } from '../_shared/hours.ts';
 import { sendToAdmins } from '../_shared/push.ts';
 import { faqReply } from './faq.ts';
+import { promoValueText } from '../_shared/promoRules.ts';
 
 const GREETING = 'Ciao, sono Raffaella di Cor Duls 👋 Se hai bisogno di informazioni puoi scrivermi qui in chat!';
 const HANDOFF = 'Ti passo subito Raffaella: ti risponde qui in chat appena possibile 🙂';
@@ -49,7 +50,7 @@ async function shopContext(userId: string | null) {
     admin.from('products').select('id, name, description, price_cents, category_id, stock, badge').eq('available', true).order('sort_order'),
     admin.from('product_modifier_groups').select('product_id, group_id'),
     admin.from('modifier_groups').select('id, name, min_select, max_select').eq('active', true),
-    admin.from('modifier_options').select('group_id, name, description, price_cents').eq('available', true).order('sort_order'),
+    admin.from('modifier_options').select('group_id, name, description, price_cents, only_products').eq('available', true).order('sort_order'),
     admin.from('combos').select('name, description, price_cents').eq('available', true).order('sort_order'),
     admin.from('promotions').select('title, description, code, discount_type, discount_value, min_order_cents, starts_at, ends_at, show_in_app')
       .eq('active', true).is('user_id', null).neq('discount_type', 'none'),
@@ -64,17 +65,15 @@ async function shopContext(userId: string | null) {
     : `CHIUSO adesso${w ? `, riapre ${whenLabel(w.start, now)}` : ''}. Si può già preordinare scegliendo giorno e ora (fino a ${st.preorder_days ?? 5} giorni, oggi compreso).`;
   const special = (hours?.special ?? []).map((d) => `${d.date}: ${d.ranges.length ? d.ranges.map((r) => r.join('–')).join(', ') : 'chiuso'}`).join('; ');
 
-  const optsBy = new Map<string, string[]>();
-  for (const o of opts.data ?? []) {
-    const l = optsBy.get(o.group_id) ?? [];
-    l.push(`${o.name}${o.description ? ` (${o.description})` : ''}${o.price_cents ? ` +${eur(o.price_cents)}` : ''}`);
-    optsBy.set(o.group_id, l);
-  }
+  // gusti del gruppo validi per quel prodotto (alcuni sono riservati, es. solo per il cornetto)
+  const optsFor = (groupId: string, productId: string) => (opts.data ?? [])
+    .filter((o) => o.group_id === groupId && (!o.only_products?.length || o.only_products.includes(productId)))
+    .map((o) => `${o.name}${o.description ? ` (${o.description})` : ''}${o.price_cents ? ` +${eur(o.price_cents)}` : ''}`);
   const groupBy = new Map((groups.data ?? []).map((g) => [g.id, g]));
   const menu = (cats.data ?? []).map((c) => {
     const items = (prods.data ?? []).filter((p) => p.category_id === c.id).map((p) => {
       const gs = (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => groupBy.get(l.group_id)).filter(Boolean)
-        .map((g) => `    · ${g!.name}${g!.max_select > 1 ? ` (fino a ${g!.max_select})` : ''}: ${(optsBy.get(g!.id) ?? []).join(', ')}`);
+        .map((g) => `    · ${g!.name}${g!.max_select > 1 ? ` (fino a ${g!.max_select})` : ''}: ${optsFor(g!.id, p.id).join(', ')}`);
       return `  - ${p.name} — ${eur(p.price_cents)}${p.badge ? ` [${p.badge}]` : ''}${p.stock != null ? ` (ne restano ${p.stock})` : ''}${p.description ? `: ${p.description}` : ''}${gs.length ? '\n' + gs.join('\n') : ''}`;
     });
     return items.length ? `${c.name}:\n${items.join('\n')}` : '';
@@ -83,9 +82,9 @@ async function shopContext(userId: string | null) {
   // solo le promo pubbliche: i codici riservati (es. quelli delle email) non vanno dati in chat
   const live = (promos.data ?? []).filter((p) => p.show_in_app && (!p.starts_at || Date.parse(p.starts_at) <= now) && (!p.ends_at || Date.parse(p.ends_at) > now));
   const promoText = live.map((p) => {
-    const value = p.discount_type === 'percent' ? `-${p.discount_value}%` : `-${eur(p.discount_value)}`;
+    const value = promoValueText(p);
     const how = p.code ? `con il codice ${p.code}` : 'automatico al checkout, senza codice';
-    return `  - ${p.title}: ${value}, ${how}${p.min_order_cents ? `, minimo ${eur(p.min_order_cents)}` : ''}${p.ends_at ? `, fino a ${whenLabel(Date.parse(p.ends_at), now)}` : ''}`;
+    return `  - ${p.title}${p.description ? ` (${p.description})` : ''}: ${value}, ${how}${p.min_order_cents ? `, minimo ${eur(p.min_order_cents)}` : ''}${p.ends_at ? `, fino a ${whenLabel(Date.parse(p.ends_at), now)}` : ''}`;
   }).join('\n');
 
   let ordersText = 'Il cliente non ha fatto l\'accesso: non vedi i suoi ordini.';

@@ -6,6 +6,7 @@ import { guestOrderToken } from '../_shared/orderEmail.ts';
 import { distanceM, parsePoint } from '../_shared/geo.ts';
 import { normEmail, validEmail } from '../_shared/marketing.ts';
 import { type Hours, currentOrNext, hasHours, isOpenAt, validSlot, whenLabel } from '../_shared/hours.ts';
+import { promoDiscount, type RuleLine } from '../_shared/promoRules.ts';
 import { handler, HttpError, json } from '../_shared/http.ts';
 import { notifyCustomer, notifyNewOrder } from '../_shared/orders.ts';
 import { createCheckout } from '../_shared/sumup.ts';
@@ -162,15 +163,17 @@ Deno.serve(handler(async (req) => {
   const linkProductIds = [...new Set([...productIds, ...slotProductIds])];
   const { data: links } = linkProductIds.length
     ? await admin.from('product_modifier_groups')
-      .select('product_id, modifier_groups(id, name, min_select, max_select, price_cents, active, modifier_options(id, name, price_cents, available))')
+      .select('product_id, modifier_groups(id, name, min_select, max_select, price_cents, active, modifier_options(id, name, price_cents, available, only_products))')
       .in('product_id', linkProductIds)
     : { data: [] };
   type Group = { id: string; name: string; min_select: number; max_select: number | null; price_cents: number; active: boolean;
-    modifier_options: { id: string; name: string; price_cents: number; available: boolean }[] };
+    modifier_options: { id: string; name: string; price_cents: number; available: boolean; only_products?: string[] | null }[] };
   const groupsByProduct = new Map<string, Group[]>();
   for (const link of (links ?? []) as unknown as { product_id: string; modifier_groups: Group | null }[]) {
     if (!link.modifier_groups?.active) continue;
-    groupsByProduct.set(link.product_id, [...(groupsByProduct.get(link.product_id) ?? []), link.modifier_groups]);
+    // gusti riservati ad altri prodotti (es. solo per il cornetto) non valgono per questo prodotto
+    const g = { ...link.modifier_groups, modifier_options: link.modifier_groups.modifier_options.filter((o) => !o.only_products?.length || o.only_products.includes(link.product_id)) };
+    groupsByProduct.set(link.product_id, [...(groupsByProduct.get(link.product_id) ?? []), g]);
   }
 
   // ---- combo a scelta: scelte, prodotti ammessi e regole sulle aggiunte ----
@@ -339,17 +342,21 @@ Deno.serve(handler(async (req) => {
   }
   if (promoCode && !promos.length) throw new HttpError('Codice promozionale non valido o scaduto');
 
-  const discountOf = (p: { discount_type: string; discount_value: number }) =>
-    p.discount_type === 'percent'
-      ? Math.round((subtotal * Math.min(p.discount_value, 100)) / 100)
-      : Math.min(p.discount_value, subtotal);
+  const ruleLines: RuleLine[] = finalLines.map((l) => ({
+    product_id: l.product_id ?? l.combo_id ?? null,
+    option_names: (l.options ?? []).map((o) => o.name),
+    unit_cents: l.unit_price_cents, qty: l.quantity,
+  }));
   let best: { id: string; discount: number } | null = null;
   for (const p of promos) {
     if (subtotal < p.min_order_cents) continue;
-    const d = discountOf(p);
+    const d = promoDiscount(p, ruleLines, subtotal);
+    if (d <= 0) continue;
     if (!best || d > best.discount) best = { id: p.id, discount: d };
   }
   if (promoCode && !best) {
+    const p = promos[0];
+    if (p?.discount_type === 'second_half') throw new HttpError('Il codice vale solo con i prodotti della promo nel carrello');
     throw new HttpError('Il codice richiede un ordine minimo più alto');
   }
   const discount = best?.discount ?? 0;

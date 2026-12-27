@@ -63,6 +63,8 @@ export default function EditPromotion() {
     if (type === 'percent') {
       discountValue = parseInt(value, 10);
       if (!(discountValue > 0 && discountValue <= 100)) { showAlert('Attenzione', 'Percentuale tra 1 e 100.'); return; }
+    } else if (type === 'second_half') {
+      discountValue = 50;
     } else if (type === 'fixed') {
       const c = parsePrice(value);
       if (!c) { showAlert('Attenzione', 'Inserisci l\'importo dello sconto.'); return; }
@@ -108,10 +110,14 @@ export default function EditPromotion() {
       <Field label="Descrizione" value={description} onChangeText={setDescription} multiline />
 
       <Subtitle>Sconto</Subtitle>
-      <Segmented value={type} onChange={setType} options={[
-        { value: 'percent', label: '%' }, { value: 'fixed', label: '€' }, { value: 'none', label: 'Solo banner' },
-      ]} />
-      {type !== 'none' ? (
+      {type === 'second_half' ? (
+        <Muted style={{ marginBottom: Spacing.md }}>🥐 "Il secondo a metà prezzo": con almeno un prodotto della promo nel carrello, il meno caro degli altri articoli costa la metà (una volta per ordine). Qui puoi cambiare testi, date e attivarla o spegnerla.</Muted>
+      ) : (
+        <Segmented value={type} onChange={setType} options={[
+          { value: 'percent', label: '%' }, { value: 'fixed', label: '€' }, { value: 'none', label: 'Solo banner' },
+        ]} />
+      )}
+      {type !== 'none' && type !== 'second_half' ? (
         <>
           <Field label={type === 'percent' ? 'Percentuale di sconto' : 'Sconto in €'} value={value} onChangeText={setValue} keyboardType="decimal-pad" />
           <Field label="Ordine minimo (€)" value={minOrder} onChangeText={setMinOrder} keyboardType="decimal-pad" placeholder="Nessuno" />

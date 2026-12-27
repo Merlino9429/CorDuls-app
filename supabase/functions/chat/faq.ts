@@ -2,6 +2,7 @@
 // dalle parole usate e risponde con i dati veri dell'app. Se la domanda non è chiara o serve una persona
 // restituisce handoff, e la chat passa a Raffaella.
 import { admin } from '../_shared/clients.ts';
+import { promoValueText } from '../_shared/promoRules.ts';
 import { currentOrNext, hoursText, isOpenAt, whenLabel, type Hours } from '../_shared/hours.ts';
 
 export type FaqResult = { text: string; handoff?: string };
@@ -29,8 +30,8 @@ export async function faqReply(raw: string, userId: string | null): Promise<FaqR
     admin.from('store_settings').select('*').eq('id', 1).single(),
     admin.from('products').select('id, name, price_cents, stock').eq('available', true).order('sort_order'),
     admin.from('product_modifier_groups').select('product_id, group_id'),
-    admin.from('modifier_options').select('group_id, name, description').eq('available', true).order('sort_order'),
-    admin.from('promotions').select('title, code, discount_type, discount_value, min_order_cents, starts_at, ends_at, show_in_app')
+    admin.from('modifier_options').select('group_id, name, description, only_products').eq('available', true).order('sort_order'),
+    admin.from('promotions').select('title, description, code, discount_type, discount_value, min_order_cents, starts_at, ends_at, show_in_app')
       .eq('active', true).is('user_id', null).eq('show_in_app', true).neq('discount_type', 'none'),
   ]);
   const st = s.data!;
@@ -82,7 +83,7 @@ export async function faqReply(raw: string, userId: string | null): Promise<FaqR
     if (named.length) {
       for (const p of named.slice(0, 2)) {
         const groups = (links.data ?? []).filter((l) => l.product_id === p.id).map((l) => l.group_id);
-        const flavours = (opts.data ?? []).filter((o) => groups.includes(o.group_id)).map((o) => o.name);
+        const flavours = (opts.data ?? []).filter((o) => groups.includes(o.group_id) && (!o.only_products?.length || o.only_products.includes(p.id))).map((o) => o.name);
         parts.push(`${p.name}: ${eur(p.price_cents)}${p.stock != null ? ` (ne restano ${p.stock})` : ''}${flavours.length ? `. Gusti: ${flavours.join(', ')}` : ''}.`);
       }
     } else {
@@ -98,7 +99,7 @@ export async function faqReply(raw: string, userId: string | null): Promise<FaqR
       const n = norm(o.name);
       if (n.length < 4 || seen.has(n) || [...seen].some((m) => m.includes(n)) || !new RegExp(`\\b${n}\\b`).test(t)) continue;
       seen.add(n);
-      const where = products.filter((p) => (links.data ?? []).some((l) => l.product_id === p.id && l.group_id === o.group_id)).map((p) => p.name);
+      const where = products.filter((p) => (links.data ?? []).some((l) => l.product_id === p.id && l.group_id === o.group_id) && (!o.only_products?.length || o.only_products.includes(p.id))).map((p) => p.name);
       parts.push(`${o.name}${o.description ? `: ${o.description}` : ''}. ${where.length ? `Lo trovi in: ${where.join(', ')}.` : ''}`.trim());
       if (seen.size >= 2) break;
     }
@@ -113,7 +114,7 @@ export async function faqReply(raw: string, userId: string | null): Promise<FaqR
   if (has(t, /(scont|promo|codic|offert|coupon)/)) {
     const live = (promos.data ?? []).filter((p) => (!p.starts_at || Date.parse(p.starts_at) <= now) && (!p.ends_at || Date.parse(p.ends_at) > now));
     parts.push(live.length
-      ? live.map((p) => `${p.title}: ${p.discount_type === 'percent' ? `-${p.discount_value}%` : `-${eur(p.discount_value)}`}${p.code ? ` con il codice ${p.code}` : ' in automatico al checkout'}`).join(' · ')
+      ? live.map((p) => p.discount_type === 'second_half' ? `${p.title}: ${p.description ?? ''}` : `${p.title}: ${promoValueText(p)}${p.code ? ` con il codice ${p.code}` : ' in automatico al checkout'}`).join(' · ')
       : 'In questo momento non ci sono promo attive: attiva le notifiche dell\'app per non perderti le prossime 🎁');
   }
 

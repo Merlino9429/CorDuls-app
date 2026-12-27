@@ -21,6 +21,7 @@ import { geocodeAddress } from '@/lib/geo';
 import { clearPromoCode, getPromoCode } from '@/lib/promoLink';
 import { freeItems, useCurrentBonus } from '@/lib/bonus';
 import { isLive } from '@/lib/autoPromo';
+import { promoDiscount, type RuleLine } from '@/lib/promoRules';
 import { hasHours, nextDates, romeTime, slotDays, whenLabel } from '@/lib/hours';
 import { nextOpenText, storeStatus } from '@/lib/storeStatus';
 import { getGuestName, saveGuestName, useGuestBar } from '@/lib/guestBar';
@@ -57,7 +58,7 @@ export default function CheckoutScreen() {
   const [collab, setCollab] = useState('');
   const { balance, rewards } = useLoyalty(session?.user.id);
   const [submitting, setSubmitting] = useState(false);
-  const [gift, setGift] = useState<Promotion | null>(null);
+  const [gifts, setGifts] = useState<Promotion[]>([]);
   const { bar } = useGuestBar();
   // ordine senza account (fuori dalla modalità bar): email obbligatoria, solo carta
   const isGuest = !session && !bar;
@@ -104,9 +105,7 @@ export default function CheckoutScreen() {
           .not('status', 'in', '(pending_payment,payment_failed,cancelled)');
         usedIds = new Set((used ?? []).map((o) => o.promotion_id as string));
       }
-      // come il server: vince lo sconto più alto
-      const value = (p: Promotion) => (p.discount_type === 'percent' ? p.discount_value * 100 : p.discount_value);
-      setGift(list.filter((p) => !usedIds.has(p.id)).sort((a, b) => value(b) - value(a))[0] ?? null);
+      setGifts(list.filter((p) => !usedIds.has(p.id)));
     })();
   }, [session?.user.id]);
 
@@ -156,8 +155,12 @@ export default function CheckoutScreen() {
   const codeDiscount = codePromo && subtotal >= codePromo.min_order_cents
     ? (codePromo.discount_type === 'percent' ? Math.round((subtotal * Math.min(codePromo.discount_value, 100)) / 100) : Math.min(codePromo.discount_value, subtotal))
     : 0;
-  const giftDiscount = gift && !promoCode.trim() && subtotal >= gift.min_order_cents
-    ? (gift.discount_type === 'percent' ? Math.round((subtotal * Math.min(gift.discount_value, 100)) / 100) : Math.min(gift.discount_value, subtotal))
+  // come il server: tra le promo automatiche vince lo sconto più alto (anche "il secondo a metà")
+  const ruleLines: RuleLine[] = lines.map((l) => ({ product_id: l.id, option_names: (l.options ?? []).map((o) => o.name), unit_cents: l.price_cents, qty: l.quantity }));
+  const giftBest = gifts.map((p) => ({ p, d: promoDiscount(p, ruleLines, subtotal) })).sort((a, b) => b.d - a.d)[0];
+  const gift = giftBest && giftBest.d > 0 ? giftBest.p : null;
+  const giftDiscount = gift && !promoCode.trim()
+    ? giftBest!.d
     : 0;
 
   const submit = async () => {

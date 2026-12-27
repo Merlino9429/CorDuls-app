@@ -30,7 +30,7 @@ export function ComboBuilder({ combo }: { combo: Combo }) {
         for (const r of (data ?? []) as unknown as { product_id: string; modifier_groups: ModifierGroup | null }[]) {
           const g = r.modifier_groups;
           if (!g || !g.active) continue;
-          const opts = (g.modifier_options ?? []).filter((o) => o.available).sort((a, b) => a.sort_order - b.sort_order);
+          const opts = (g.modifier_options ?? []).filter((o) => o.available && (!o.only_products?.length || o.only_products.includes(r.product_id))).sort((a, b) => a.sort_order - b.sort_order);
           if (opts.length) (map[r.product_id] ??= []).push({ ...g, modifier_options: opts });
         }
         setGroupsByProduct(map);
