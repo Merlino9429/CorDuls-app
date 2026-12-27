@@ -7,12 +7,13 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
 import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
 
-type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' };
+type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' | 'novita' };
 const CAMPAIGNS: Record<string, Cfg> = {
   'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
   'panettoncini-22-12': { code: '', percent: 0, kind: 'panettoncini' },
   'apertura-26-12': { code: '', percent: 0, kind: 'apertura' },
   'grazie-26-12': { code: '', percent: 0, kind: 'grazie' },
+  'cornetti-novita-27-12': { code: '', percent: 0, kind: 'novita' },
 };
 const PANETTONCINO = 'a1dd9786-0ca8-4956-9ca6-8cef25c3b588';
 
@@ -231,6 +232,89 @@ async function renderGrazie(campaign: string, first: string, email: string) {
 </table></td></tr></table></body></html>`;
 }
 
+// ---- DEM novità cornetti: Raffaello e Caramella Mou senza lattosio, il secondo a metà prezzo ----
+const CORNETTO = 'db25d7ca-eb83-4e21-9211-12c71348d9d0';
+const NOVITA = [
+  { id: '74b2cd5c-fc52-47d5-a95f-8557c4838906', title: 'Cornetto Raffaello', tag: '' },
+  { id: '0631b49b-9ecb-4a2f-bc4e-c66956ef4135', title: 'Cornetto Caramella Mou', tag: 'SENZA LATTOSIO' },
+];
+let novitaData: { image: string | null; price: number; desc: Record<string, string> } | null = null;
+async function loadNovita() {
+  if (novitaData) return novitaData;
+  const [{ data: p }, { data: o }] = await Promise.all([
+    admin.from('products').select('image_url, price_cents').eq('id', CORNETTO).single(),
+    admin.from('modifier_options').select('id, description, price_cents').in('id', NOVITA.map((n) => n.id)),
+  ]);
+  novitaData = {
+    image: p?.image_url ?? null,
+    price: p?.price_cents ?? 750,
+    desc: Object.fromEntries((o ?? []).map((x) => [x.id, String(x.description ?? '').replace(/^Novità:\s*/i, '')])),
+  };
+  return novitaData;
+}
+
+async function renderNovita(campaign: string, first: string, email: string) {
+  const d = await loadNovita();
+  const unsub = await unsubscribeLink(email);
+  const hello = first ? `Ciao ${esc(first)},` : 'Ciao,';
+  const cards = NOVITA.map((n, i) => {
+    const href = `${SITE}/ordina?p=${CORNETTO}&o=${n.id}&then=product&${utm(campaign, i === 0 ? 'raffaello' : 'caramella-mou')}`;
+    return `<td class="col" width="50%" valign="top" style="padding:6px">
+      <a href="${esc(href)}" style="text-decoration:none;color:#2B1611;display:block;background:#fff;border:2px solid #A9458F;border-radius:18px;overflow:hidden">
+        ${d.image ? `<img class="pimg" src="${esc(d.image)}" width="260" alt="${esc(n.title)}" style="display:block;width:100%;height:170px;object-fit:cover;border:0">` : ''}
+        <div style="padding:12px 12px 14px">
+          <div style="display:inline-block;background:#A9458F;color:#fff;font-weight:900;font-size:10px;letter-spacing:1.5px;padding:3px 8px;border-radius:999px">🆕 NOVITÀ</div>
+          ${n.tag ? `<div style="display:inline-block;background:#E3F3E8;color:#2E8B57;font-weight:900;font-size:10px;letter-spacing:1px;padding:3px 8px;border-radius:999px;margin-left:4px">${n.tag}</div>` : ''}
+          <div style="font-weight:bold;font-size:17px;margin-top:8px;line-height:1.2">${esc(n.title)}</div>
+          <div style="font-size:13px;color:#76605A;margin-top:4px;line-height:1.35;min-height:36px">${esc(d.desc[n.id] ?? '')}</div>
+          <div style="margin-top:8px;font-size:16px"><b style="color:#A9458F">${eur(d.price)}</b></div>
+          <div style="margin-top:10px;background:#A9458F;color:#fff;font-weight:bold;font-size:15px;text-align:center;padding:11px 8px;border-radius:999px">Scelgo questo →</div>
+        </div>
+      </a>
+    </td>`;
+  }).join('');
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>Due cornetti nuovi</title>
+<style>@media (max-width:520px){ .col{padding:4px!important} .hero h1{font-size:28px!important} .pimg{height:130px!important} }</style></head>
+<body style="margin:0;padding:0;background:#FBF8F2">
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Cornetto Raffaello e Caramella Mou senza lattosio: prendine uno e il secondo lo paghi la metà.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <tr><td align="center" style="padding:4px 0 14px">
+    <img src="${SITE}/icons/icon-192.png" width="64" height="64" alt="Cor Duls" style="display:block;border-radius:16px;border:0">
+    <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
+  </td></tr>
+  <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:28px 22px;text-align:center;color:#fff">
+    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">🆕 DUE NOVITÀ</div>
+    <div style="font-size:14px;opacity:.9;margin-top:14px">${hello}</div>
+    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">Prova i nuovi cornetti 🥐</h1>
+    <p style="margin:0;font-size:17px;line-height:1.45">Prendine almeno uno e <b style="display:inline-block;background:#fff;color:#A9458F;padding:2px 8px;border-radius:8px;margin-top:4px">il secondo lo paghi la metà!</b><br><span style="font-size:14px;opacity:.9">Il secondo lo scegli tu, da tutto il menu.</span></p>
+  </td></tr>
+  <tr><td style="padding:16px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cards}</tr></table></td></tr>
+  <tr><td style="padding:12px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:2px dashed #A9458F;border-radius:18px"><tr><td style="padding:14px 18px;font-size:15px;line-height:1.7">
+      <b style="color:#A9458F">Come funziona</b><br>
+      1️⃣ Tocca il cornetto che vuoi provare<br>
+      2️⃣ Lo mettiamo noi nel carrello<br>
+      3️⃣ Scegli il secondo gusto: <b>lo paghi la metà</b>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:16px 10px 0;font-size:14px;color:#76605A;line-height:1.6">
+    🕒 Stasera siamo aperti <b style="color:#2B1611">dalle 19:00 alle 23:00</b><br>
+    🛵 Consegna a Lodi e dintorni: 1 €, gratis sopra 30 €
+  </td></tr>
+  <tr><td align="center" style="padding:14px 0 0;font-size:14px">
+    <a href="https://www.instagram.com/cor.duls" style="color:#A9458F;font-weight:bold;text-decoration:none">📸 Seguici su Instagram @cor.duls</a>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Lo sconto si applica da solo al checkout, una volta per ordine, sul meno caro degli altri articoli. Non si somma ad altri codici sconto.<br><br>
+    Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
+    Ricevi questa email perché hai acconsentito a ricevere offerte da Cor Duls.<br>
+    <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
+
 async function render(campaign: string, cfg: { code: string; percent: number }, best: Best[], first: string, email: string) {
   const main = `${SITE}/ordina?code=${cfg.code}&${utm(campaign, 'bottone')}`;
   const unsub = await unsubscribeLink(email);
@@ -327,14 +411,18 @@ Deno.serve(handler(async (req) => {
       const unsub = await unsubscribeLink(r.email);
       return {
         from: FROM, to: [r.email],
-        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'grazie'
+        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'novita'
+          ? `${first ? `${first}, d` : 'D'}ue cornetti nuovi 🥐 il secondo lo paghi la metà`
+          : cfg.kind === 'grazie'
           ? `${first ? `${first}, g` : 'G'}razie di cuore ❤️ ci vediamo domani dalle 19:00`
           : cfg.kind === 'apertura'
           ? `${first ? `${first}, o` : 'O'}ggi siamo aperti fino alle 23:00 🎄`
           : cfg.kind === 'panettoncini'
           ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
           : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
-        html: cfg.kind === 'grazie'
+        html: cfg.kind === 'novita'
+          ? await renderNovita(campaign, first, r.email)
+          : cfg.kind === 'grazie'
           ? await renderGrazie(campaign, first, r.email)
           : cfg.kind === 'apertura'
           ? await renderApertura(campaign, best, first, r.email, pan as { stock: number | null; image_url: string | null } | null)
