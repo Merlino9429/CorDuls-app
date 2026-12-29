@@ -6,6 +6,7 @@ export interface PromoLike {
   discount_value: number;
   min_order_cents: number;
   rule?: { product_id?: string; option_names?: string[] } | null;
+  free_delivery?: boolean;
 }
 /** un articolo del carrello: prodotto (o combo), gusti scelti, prezzo unitario, quantità */
 export interface RuleLine { product_id: string | null; option_names: string[]; unit_cents: number; qty: number }
@@ -43,6 +44,7 @@ export function promoDiscount(p: PromoLike, lines: RuleLine[], subtotal: number)
 
 /** testo breve dello sconto, per chat ed email */
 export function promoValueText(p: PromoLike) {
+  if (p.free_delivery) return 'consegna gratis';
   if (p.discount_type === 'percent') return `-${p.discount_value}%`;
   if (p.discount_type === 'second_half') return 'il secondo a metà prezzo';
   return `-${(p.discount_value / 100).toFixed(2).replace('.', ',')} €`;

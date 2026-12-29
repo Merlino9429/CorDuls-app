@@ -363,13 +363,16 @@ Deno.serve(handler(async (req) => {
 
   // promo "consegna gratis" (es. regalo personale): si somma agli altri sconti, anche con un codice
   let freeDeliveryPromo: string | null = null;
-  if (user) {
-    const { data: fd } = await admin.from('promotions').select('id, single_use, min_order_cents').eq('active', true).eq('free_delivery', true)
-      .is('code', null).or(`user_id.is.null,user_id.eq.${user.id}`)
-      .or(`starts_at.is.null,starts_at.lte.${now}`).or(`ends_at.is.null,ends_at.gte.${now}`);
+  {
+    // per tutti (anche senza account) oppure personale per il cliente
+    let fdq = admin.from('promotions').select('id, single_use, min_order_cents').eq('active', true).eq('free_delivery', true)
+      .is('code', null).or(`starts_at.is.null,starts_at.lte.${now}`).or(`ends_at.is.null,ends_at.gte.${now}`);
+    fdq = user ? fdq.or(`user_id.is.null,user_id.eq.${user.id}`) : fdq.is('user_id', null);
+    const { data: fd } = await fdq;
     for (const p of fd ?? []) {
       if (subtotal < p.min_order_cents) continue;
       if (p.single_use) {
+        if (!user) continue;
         const { count } = await admin.from('orders').select('id', { count: 'exact', head: true }).eq('user_id', user.id)
           .eq('free_delivery_promo_id', p.id).not('status', 'in', '(pending_payment,payment_failed,cancelled)');
         if (count) continue;

@@ -52,7 +52,7 @@ async function shopContext(userId: string | null) {
     admin.from('modifier_groups').select('id, name, min_select, max_select').eq('active', true),
     admin.from('modifier_options').select('group_id, name, description, price_cents, only_products').eq('available', true).order('sort_order'),
     admin.from('combos').select('name, description, price_cents').eq('available', true).order('sort_order'),
-    admin.from('promotions').select('title, description, code, discount_type, discount_value, min_order_cents, starts_at, ends_at, show_in_app')
+    admin.from('promotions').select('title, description, code, discount_type, discount_value, min_order_cents, starts_at, ends_at, show_in_app, free_delivery')
       .eq('active', true).is('user_id', null).neq('discount_type', 'none'),
   ]);
   const st = s.data!;

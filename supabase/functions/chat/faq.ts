@@ -31,7 +31,7 @@ export async function faqReply(raw: string, userId: string | null): Promise<FaqR
     admin.from('products').select('id, name, price_cents, stock').eq('available', true).order('sort_order'),
     admin.from('product_modifier_groups').select('product_id, group_id'),
     admin.from('modifier_options').select('group_id, name, description, only_products').eq('available', true).order('sort_order'),
-    admin.from('promotions').select('title, description, code, discount_type, discount_value, min_order_cents, starts_at, ends_at, show_in_app')
+    admin.from('promotions').select('title, description, code, discount_type, discount_value, min_order_cents, starts_at, ends_at, show_in_app, free_delivery')
       .eq('active', true).is('user_id', null).eq('show_in_app', true).neq('discount_type', 'none'),
   ]);
   const st = s.data!;
