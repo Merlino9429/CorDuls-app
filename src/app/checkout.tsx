@@ -60,7 +60,7 @@ export default function CheckoutScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [gifts, setGifts] = useState<Promotion[]>([]);
   const { bar } = useGuestBar();
-  // ordine senza account (fuori dalla modalità bar): email obbligatoria, solo carta
+  // ordine senza account (fuori dalla modalità bar): email obbligatoria; carta o contanti
   const isGuest = !session && !bar;
   const [email, setEmail] = useState('');
   const [marketing, setMarketing] = useState(false);
@@ -180,7 +180,7 @@ export default function CheckoutScreen() {
       showAlert('Manca un dato', msg[missing]);
       return;
     }
-    track('order_submit', { guest: isGuest, payment: isGuest ? 'sumup' : payment });
+    track('order_submit', { guest: isGuest, payment });
     setSubmitting(true);
     try {
       // raggio massimo di consegna: la distanza la verifica il server, qui cerchiamo solo le coordinate
@@ -191,7 +191,7 @@ export default function CheckoutScreen() {
       const res = await callFunction<{ order_id: string; checkout_url?: string; guest_token?: string }>('create-order', {
         items: lines.map((l) => ({ type: l.type, id: l.id, quantity: l.quantity, notes: l.notes, options: l.type === 'product' ? l.options?.map((o) => o.id) : undefined, slots: l.slots })),
         fulfillment,
-        payment_method: isGuest ? 'sumup' : payment,
+        payment_method: payment,
         ...(isGuest ? { guest: true, email: email.trim(), marketing_consent: marketing } : {}),
         customer_name: name,
         phone,
@@ -233,7 +233,7 @@ export default function CheckoutScreen() {
       } else {
         clear();
       }
-      router.replace(`/order/${res.order_id}`);
+      router.replace(res.guest_token ? `/ordine-bar?o=${res.order_id}&t=${res.guest_token}` : `/order/${res.order_id}`);
     } catch (e) {
       track('order_failed', { reason: (e as Error).message.slice(0, 80) });
       showAlert('Ordine non inviato', (e as Error).message);
@@ -365,7 +365,7 @@ export default function CheckoutScreen() {
   ];
   const paymentOptions = [
     ...(settings.card_payments_enabled ? [{ value: 'sumup' as const, label: '💳 Carta' }] : []),
-    ...(settings.cash_enabled && !isGuest ? [{ value: 'cash' as const, label: fulfillment === 'delivery' ? '💶 Alla consegna' : '💶 Al ritiro' }] : []),
+    ...(settings.cash_enabled ? [{ value: 'cash' as const, label: fulfillment === 'delivery' ? '💶 Alla consegna' : '💶 Al ritiro' }] : []),
   ];
 
   return (
@@ -494,9 +494,8 @@ export default function CheckoutScreen() {
 
       <Subtitle>Pagamento</Subtitle>
       {paymentOptions.length > 0
-        ? <Segmented options={paymentOptions} value={isGuest ? 'sumup' : payment} onChange={setPayment} />
-        : <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>{isGuest ? 'Senza account al momento non si può pagare: accedi per pagare in contanti.' : 'Nessun metodo di pagamento attivo: contatta il negozio.'}</Muted>}
-      {isGuest && paymentOptions.length > 0 && settings.cash_enabled ? <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Senza account si paga con carta, Apple Pay o Google Pay. Per i contanti accedi.</Muted> : null}
+        ? <Segmented options={paymentOptions} value={payment} onChange={setPayment} />
+        : <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>{'Nessun metodo di pagamento attivo: contatta il negozio.'}</Muted>}
 
       <Card>
         {comboSaving > 0 ? (
@@ -528,7 +527,7 @@ export default function CheckoutScreen() {
       {belowMinimum ? <Muted style={{ color: Colors.danger, marginBottom: Spacing.md }}>Ordine minimo per la consegna: {formatPrice(settings.delivery_min_order_cents)}</Muted> : null}
 
       <Button
-        title={(isGuest || payment === 'sumup' ? 'Paga con carta' : 'Conferma ordine') + (mustSchedule || slot ? ' · preordine' : '')}
+        title={(payment === 'sumup' ? 'Paga con carta' : 'Conferma ordine') + (mustSchedule || slot ? ' · preordine' : '')}
         onPress={submit}
         loading={submitting}
         disabled={lines.length === 0 || belowMinimum || fulfillmentOptions.length === 0 || paymentOptions.length === 0}

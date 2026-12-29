@@ -12,7 +12,7 @@ import { formatPrice } from '@/lib/format';
 import type { OrderStatus } from '@/lib/types';
 
 type GuestOrder = {
-  id: string; number: number; status: OrderStatus; paid: boolean; total_cents: number;
+  id: string; number: number; status: OrderStatus; paid: boolean; payment_method?: string; total_cents: number;
   customer_name: string; address: string | null;
   order_items: { quantity: number; name: string; options: { name: string }[] | null }[];
 };
@@ -100,7 +100,7 @@ export default function GuestOrderScreen() {
           </View>
         ))}
         <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
-          <Text style={{ fontWeight: '800', color: Colors.text }}>Totale {order.paid ? '(pagato)' : ''}</Text>
+          <Text style={{ fontWeight: '800', color: Colors.text }}>Totale {order.paid ? '(pagato)' : order.payment_method === 'cash' ? '(in contanti alla consegna)' : ''}</Text>
           <Text style={{ fontWeight: '800', color: Colors.primary }}>{formatPrice(order.total_cents)}</Text>
         </Row>
       </Card>

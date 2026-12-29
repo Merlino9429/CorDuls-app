@@ -16,7 +16,7 @@ Deno.serve(handler(async (req) => {
   if (cur.status === 'pending_payment') { try { await syncPayment(order_id); } catch (e) { console.error(e); } }
 
   const { data: o } = await admin.from('orders')
-    .select('id, number, status, paid, total_cents, customer_name, address, partner_code, created_at, order_items(quantity, name, options)')
+    .select('id, number, status, paid, payment_method, total_cents, customer_name, address, partner_code, created_at, order_items(quantity, name, options)')
     .eq('id', order_id).maybeSingle();
   if (!o) throw new HttpError('Ordine non trovato', 404);
   return json({ order: o });

@@ -75,11 +75,10 @@ Deno.serve(handler(async (req) => {
   // senza account solo in modalità bar; se il cliente ha fatto l'accesso l'ordine resta suo (punti, storico)
   let user: User | null = null;
   try { user = await requireUser(req); } catch (e) { if (!bar && !body.guest) throw e; }
-  // ospite (senza account, fuori dalla modalità bar): email obbligatoria, solo carta
+  // ospite (senza account, fuori dalla modalità bar): email obbligatoria; paga con carta o in contanti
   const guestEmail = !user && !bar ? normEmail(body.email) : '';
   if (!user && !bar) {
     if (!validEmail(guestEmail)) throw new HttpError('Inserisci un\'email valida: ti mandiamo la conferma dell\'ordine');
-    if (body.payment_method !== 'sumup') throw new HttpError('Senza account si può pagare solo con carta. Accedi per pagare in contanti.');
     body.reward_id = null;
   }
 
@@ -517,7 +516,8 @@ Deno.serve(handler(async (req) => {
 
   if (body.payment_method === 'cash') {
     await Promise.all([notifyNewOrder(order), notifyCustomer(order, 'received')]);
-    return json({ order_id: order.id });
+    // senza account: il link per seguire l'ordine
+    return json({ order_id: order.id, ...(user ? {} : { guest_token: await guestOrderToken(order.id) }) });
   }
 
   // ---- pagamento SumUp ----
