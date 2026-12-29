@@ -516,7 +516,7 @@ export default function CheckoutScreen() {
           <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>{reward.title}</Muted><Text style={{ color: Colors.success }}>-{formatPrice(rewardDiscount)}</Text></Row>
         ) : null}
         {fulfillment === 'delivery' ? (
-          <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>Consegna{freeDeliveryGift && deliveryFee === 0 ? ' 🎁 regalo per te' : ''}</Muted><Text style={{ color: deliveryFee === 0 ? Colors.success : Colors.text, fontWeight: deliveryFee === 0 ? '700' : '400' }}>{deliveryFee === 0 ? 'Gratis' : formatPrice(deliveryFee)}</Text></Row>
+          <Row style={{ justifyContent: 'space-between', marginTop: 4 }}><Muted>Consegna{freeDeliveryGift && deliveryFee === 0 ? (freeDeliveryGift.user_id ? ' 🎁 regalo per te' : ' 🛵 promo') : ''}</Muted><Text style={{ color: deliveryFee === 0 ? Colors.success : Colors.text, fontWeight: deliveryFee === 0 ? '700' : '400' }}>{deliveryFee === 0 ? 'Gratis' : formatPrice(deliveryFee)}</Text></Row>
         ) : null}
         <Row style={{ justifyContent: 'space-between', marginTop: Spacing.sm }}>
           <Text style={{ fontWeight: '800', fontSize: 16, color: Colors.text }}>Totale stimato</Text>
