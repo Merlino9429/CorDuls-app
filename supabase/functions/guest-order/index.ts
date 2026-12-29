@@ -19,5 +19,9 @@ Deno.serve(handler(async (req) => {
     .select('id, number, status, paid, payment_method, total_cents, customer_name, address, partner_code, created_at, order_items(quantity, name, options)')
     .eq('id', order_id).maybeSingle();
   if (!o) throw new HttpError('Ordine non trovato', 404);
-  return json({ order: o });
+  // in consegna: dove si trova il fattorino
+  const { data: tracking } = o.status === 'out_for_delivery'
+    ? await admin.from('order_tracking').select('lat, lng, updated_at').eq('order_id', order_id).maybeSingle()
+    : { data: null };
+  return json({ order: o, tracking });
 }));

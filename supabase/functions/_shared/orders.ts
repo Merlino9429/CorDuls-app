@@ -10,7 +10,7 @@ export const STATUS_MESSAGES: Record<string, { title: string; body: string }> = 
   received: { title: 'Ordine ricevuto ✅', body: 'Abbiamo ricevuto il tuo ordine #{n}.' },
   preparing: { title: 'In preparazione 👩‍🍳', body: 'Stiamo preparando il tuo ordine #{n}.' },
   ready: { title: 'Pronto per il ritiro 🎉', body: 'Il tuo ordine #{n} è pronto! Ti aspettiamo.' },
-  out_for_delivery: { title: 'In consegna 🛵', body: 'Il tuo ordine #{n} è in arrivo.' },
+  out_for_delivery: { title: 'In consegna 🛵', body: 'Il tuo ordine #{n} è in arrivo: guarda sulla mappa dove si trova.' },
   completed: { title: 'Grazie! 💛', body: 'Ordine #{n} completato. Buon appetito!' },
   cancelled: { title: 'Ordine annullato', body: 'Il tuo ordine #{n} è stato annullato. Contattaci per info.' },
   payment_failed: { title: 'Pagamento non riuscito', body: 'Il pagamento dell\'ordine #{n} non è andato a buon fine.' },

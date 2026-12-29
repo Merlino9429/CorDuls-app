@@ -40,7 +40,7 @@ const GUEST_TEXT: Record<string, string> = {
   received: 'Abbiamo ricevuto il tuo ordine e il pagamento. Tra poco iniziamo a prepararlo.',
   preparing: 'Stiamo preparando il tuo ordine 👩‍🍳',
   ready: 'Il tuo ordine è pronto!',
-  out_for_delivery: 'Il tuo ordine è in consegna 🛵',
+  out_for_delivery: 'Il tuo ordine è in consegna 🛵 Apri il link per vedere sulla mappa dove si trova.',
   completed: 'Ordine consegnato. Buon appetito! 💛',
   cancelled: 'Il tuo ordine è stato annullato. Per informazioni rispondi a questa email o chiamaci.',
 };

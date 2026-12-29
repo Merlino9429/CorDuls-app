@@ -14,6 +14,8 @@ import { formatDateTime, formatPrice, formatTime, STATUS_LABELS, formatWhen } fr
 import { supabase } from '@/lib/supabase';
 import type { Order, OrderStatus } from '@/lib/types';
 import { showAlert } from '@/lib/alert';
+import { LiveMap, type Tracking } from '@/components/LiveMap';
+import { startSharing, stopSharing, useCourier } from '@/lib/courier';
 
 const PICKUP_FLOW: OrderStatus[] = ['received', 'preparing', 'ready', 'completed'];
 const DELIVERY_FLOW: OrderStatus[] = ['received', 'preparing', 'out_for_delivery', 'completed'];
@@ -23,6 +25,8 @@ export default function OrderScreen() {
   const { isAdmin } = useAuth();
   const [order, setOrder] = useState<Order | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [tracking, setTracking] = useState<Tracking | null>(null);
+  const courier = useCourier();
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('orders').select('*, order_items(*)').eq('id', id).maybeSingle();
@@ -58,7 +62,22 @@ export default function OrderScreen() {
     return () => { supabase.removeChannel(ch); };
   }, [id, load]);
 
+  // posizione del fattorino (solo mentre l'ordine è in consegna)
+  const outForDelivery = order?.status === 'out_for_delivery';
+  useEffect(() => {
+    if (!outForDelivery) { setTracking(null); return; }
+    const get = () => supabase.from('order_tracking').select('lat, lng, updated_at').eq('order_id', id).maybeSingle()
+      .then(({ data }) => setTracking((data as Tracking) ?? null));
+    get();
+    const ch = supabase.channel(`track-${id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_tracking', filter: `order_id=eq.${id}` }, () => get())
+      .subscribe();
+    const poll = setInterval(get, 20_000); // se il realtime si perde
+    return () => { supabase.removeChannel(ch); clearInterval(poll); };
+  }, [id, outForDelivery]);
+
   if (!order) return <Loading />;
+  const sharing = courier.orders.includes(order.id);
 
   const flow = order.fulfillment === 'delivery' ? DELIVERY_FLOW : PICKUP_FLOW;
   const stepIndex = flow.indexOf(order.status);
@@ -67,6 +86,9 @@ export default function OrderScreen() {
     setBusy(status);
     try {
       await callFunction('update-order-status', { order_id: order.id, status });
+      // chi consegna: parte la posizione in diretta; a consegna fatta si ferma
+      if (status === 'out_for_delivery' && order.fulfillment === 'delivery') startSharing(order.id);
+      else if (sharing) stopSharing(order.id);
       await load();
     } catch (e) {
       showAlert('Errore', (e as Error).message);
@@ -116,6 +138,9 @@ export default function OrderScreen() {
         </Card>
       ) : null}
 
+      {!isAdmin && outForDelivery && tracking ? <LiveMap t={tracking} /> : null}
+      {!isAdmin && outForDelivery && !tracking ? <Card style={{ marginTop: Spacing.md }}><Text style={{ fontWeight: '800', color: Colors.text }}>🛵 Il tuo ordine è in consegna</Text><Muted>Appena il fattorino condivide la posizione la vedi qui sulla mappa.</Muted></Card> : null}
+
       <Subtitle>Dettagli</Subtitle>
       <Card>
         <Text style={{ color: Colors.text, fontWeight: '700' }}>{order.fulfillment === 'delivery' ? '🛵 Consegna a domicilio' : '🛍️ Ritiro in negozio'}</Text>
@@ -155,6 +180,17 @@ export default function OrderScreen() {
           <Subtitle>Scontrino</Subtitle>
           <ReceiptCard order={order} onChange={load} />
           <Subtitle>Gestione (admin)</Subtitle>
+          {order.fulfillment === 'delivery' && outForDelivery ? (
+            <Card style={{ borderColor: sharing ? Colors.success : Colors.border, borderWidth: 2 }}>
+              <Text style={{ fontWeight: '800', color: Colors.text }}>{sharing ? '📍 Il cliente vede dove sei' : '📍 Posizione in diretta spenta'}</Text>
+              <Muted>{sharing
+                ? `Tieni l'app aperta durante la consegna.${courier.last ? ` Ultimo invio alle ${new Date(courier.last).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.` : ' In attesa del GPS…'}`
+                : 'Accendila per far vedere al cliente sulla mappa dove si trova il suo ordine.'}</Muted>
+              {courier.error && sharing ? <Muted style={{ color: Colors.danger }}>{courier.error}</Muted> : null}
+              <Button title={sharing ? 'Ferma la condivisione' : '📍 Condividi la mia posizione'} variant={sharing ? 'secondary' : 'primary'}
+                onPress={() => (sharing ? stopSharing(order.id) : startSharing(order.id))} style={{ marginTop: Spacing.sm }} />
+            </Card>
+          ) : null}
           {order.address ? (
             <Button title={order.fulfillment === 'delivery' ? '🧭 Naviga verso l\'indirizzo di consegna' : '🧭 Apri l\'indirizzo in Maps'} onPress={() => Linking.openURL(navigationUrl(order.address!))} style={{ marginBottom: Spacing.sm }} />
           ) : null}

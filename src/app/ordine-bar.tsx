@@ -1,3 +1,4 @@
+import { LiveMap, type Tracking } from '@/components/LiveMap';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -34,6 +35,7 @@ export default function GuestOrderScreen() {
   const { o, t } = useLocalSearchParams<{ o?: string; t?: string }>();
   const { clear } = useCart();
   const [order, setOrder] = useState<GuestOrder | null>(null);
+  const [tracking, setTracking] = useState<Tracking | null>(null);
   const [error, setError] = useState<string | null>(o && t ? null : 'Il link non è completo.');
 
   useEffect(() => {
@@ -41,15 +43,16 @@ export default function GuestOrderScreen() {
     let stop = false;
     const tick = async () => {
       try {
-        const r = await callFunction<{ order: GuestOrder }>('guest-order', { order_id: o, token: t });
+        const r = await callFunction<{ order: GuestOrder; tracking?: Tracking | null }>('guest-order', { order_id: o, token: t });
         if (stop) return;
         setOrder(r.order);
+        setTracking(r.tracking ?? null);
       } catch (e) {
         if (!stop) setError((e as Error).message);
       }
     };
     tick();
-    const id = setInterval(tick, 15_000);
+    const id = setInterval(tick, 10_000);
     return () => { stop = true; clearInterval(id); };
   }, [o, t]);
 
@@ -91,6 +94,7 @@ export default function GuestOrderScreen() {
         <Muted>👤 Per: {order.customer_name}</Muted>
         {!done ? <Muted style={{ marginTop: 4 }}>Questa pagina si aggiorna da sola: tienila aperta.</Muted> : null}
       </Card>
+      {order.status === 'out_for_delivery' && tracking ? <LiveMap t={tracking} /> : null}
 
       <Card>
         {order.order_items.map((it, i) => (
