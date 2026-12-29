@@ -61,8 +61,10 @@ export async function faqReply(raw: string, userId: string | null): Promise<FaqR
 
   // 4. consegna
   if (has(t, /(consegn|domicilio|portate|portare|delivery|zona|zone|km|arrivate|arrivi a|spedi)/)) {
+    const nowMs = Date.now();
+    const freeNow = (promos.data ?? []).some((p) => p.free_delivery && p.show_in_app && !p.code && (!p.starts_at || Date.parse(p.starts_at) <= nowMs) && (!p.ends_at || Date.parse(p.ends_at) > nowMs));
     const d = st.delivery_enabled
-      ? `Consegniamo a domicilio entro ${st.delivery_max_km ?? 12} km da Lodi: consegna ${eur(st.delivery_fee_cents)}${st.delivery_free_over_cents != null ? `, gratis sopra ${eur(st.delivery_free_over_cents)}` : ''}, ordine minimo ${eur(st.delivery_min_order_cents)}. Al checkout inserisci l'indirizzo e l'app ti dice subito se arriviamo.`
+      ? `Consegniamo a domicilio entro ${st.delivery_max_km ?? 12} km da Lodi: consegna ${freeNow ? 'GRATIS in questo momento 🎉' : eur(st.delivery_fee_cents)}${freeNow ? '' : st.delivery_free_over_cents != null ? `, gratis sopra ${eur(st.delivery_free_over_cents)}` : ''}, ordine minimo ${eur(st.delivery_min_order_cents)}. Al checkout inserisci l'indirizzo e l'app ti dice subito se arriviamo.`
       : 'In questo momento non facciamo consegne a domicilio.';
     parts.push(d);
   }
