@@ -109,7 +109,7 @@ export async function faqReply(raw: string, userId: string | null): Promise<FaqR
 
   // 6. pagamenti
   if (has(t, /(pag|carta|contanti|bancomat|satispay|apple|google pay|paypal)/)) {
-    parts.push(`Nell'app paghi con carta, Apple Pay o Google Pay${st.cash_enabled ? '; i contanti sono disponibili per chi ha l\'account' : ''}.`);
+    parts.push(`Nell'app paghi con carta, Apple Pay o Google Pay${st.cash_enabled ? ', oppure in contanti alla consegna (anche senza account)' : ''}.`);
   }
 
   // 7. sconti
