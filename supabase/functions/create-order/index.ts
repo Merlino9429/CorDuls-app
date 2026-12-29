@@ -399,8 +399,18 @@ Deno.serve(handler(async (req) => {
     const dest = parsePoint(body.delivery_point);
     if (shop && dest) distance = distanceM(shop, dest);
     const maxKm = Number(settings.delivery_max_km);
-    if (distance != null && maxKm > 0 && distance > maxKm * 1000) {
-      const km = (distance / 1000).toFixed(1).replace('.', ',');
+    // zona estesa riservata: oltre il raggio normale (o in certi paesi) solo con un ordine minimo più alto
+    const { data: ext } = await admin.from('delivery_private').select('ext_km, ext_min_order_cents, ext_places').eq('id', 1).maybeSingle();
+    const extKm = Number(ext?.ext_km ?? 0);
+    const extMin = Number(ext?.ext_min_order_cents ?? 0);
+    const inPlace = (ext?.ext_places ?? []).some((pl: string) => pl && address.toLowerCase().includes(pl.toLowerCase().split(' ')[0]));
+    const beyond = distance != null && maxKm > 0 && distance > maxKm * 1000;
+    const inExt = beyond && extKm > maxKm && distance! <= extKm * 1000;
+    if ((inExt || inPlace) && extMin > 0 && subtotal < extMin) {
+      throw new HttpError(`Per consegnare al tuo indirizzo serve un ordine di almeno € ${(extMin / 100).toFixed(2).replace('.', ',')}. Aggiungi qualcosa al carrello e ci vediamo presto!`);
+    }
+    if (beyond && !inExt) {
+      const km = (distance! / 1000).toFixed(1).replace('.', ',');
       throw new HttpError(`Ci dispiace, consegniamo entro ${String(maxKm).replace('.', ',')} km da Cor Duls (${settings.address ?? 'Lodi'}). Il tuo indirizzo risulta a circa ${km} km. Se pensi sia un errore, controlla di aver scritto via, numero civico e città.`);
     }
     if (distance == null) console.warn('Distanza non verificata per', address);

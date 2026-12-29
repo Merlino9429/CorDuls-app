@@ -23,6 +23,10 @@ export default function AdminSettings() {
   const [saving, setSaving] = useState(false);
   const [resume, setResume] = useState('');
   const [maxKm, setMaxKm] = useState('');
+  // zona estesa riservata (tabella visibile solo agli admin)
+  const [extKm, setExtKm] = useState('');
+  const [extMin, setExtMin] = useState('');
+  const [extPlaces, setExtPlaces] = useState('');
   const [origAddress, setOrigAddress] = useState<string | null>(null);
   const [draftHours, setDraftHours] = useState<DraftHours>(toDraft(null));
   const [preDays, setPreDays] = useState('5');
@@ -45,6 +49,12 @@ export default function AdminSettings() {
         setDraftHours(toDraft(st.hours));
         setPreDays(String(st.preorder_days ?? 5));
       }
+    });
+    supabase.from('delivery_private').select('*').eq('id', 1).maybeSingle().then(({ data: x }) => {
+      if (!x) return;
+      setExtKm(x.ext_km != null ? String(x.ext_km).replace('.', ',') : '');
+      setExtMin(x.ext_min_order_cents ? centsToInput(x.ext_min_order_cents) : '');
+      setExtPlaces((x.ext_places ?? []).join(', '));
     });
   }, []);
 
@@ -87,6 +97,13 @@ export default function AdminSettings() {
       // indirizzo cambiato: le coordinate del negozio vengono ricalcolate al prossimo ordine
       ...coords,
     }).eq('id', 1);
+    if (!error) {
+      const ek = extKm.trim() ? Number(extKm.replace(',', '.')) : null;
+      await supabase.from('delivery_private').upsert({
+        id: 1, ext_km: ek && ek > 0 ? ek : null, ext_min_order_cents: parsePrice(extMin) ?? 0,
+        ext_places: extPlaces.split(',').map((x) => x.trim()).filter(Boolean),
+      });
+    }
     if (!error) { setOrigAddress(s.address); setS({ ...s, hours: hasHours(hours) ? hours : null, preorder_days: pre }); setDraftHours(toDraft(hours)); }
     setSaving(false);
     showAlert(error ? 'Errore' : 'Salvato', error ? error.message : 'Impostazioni aggiornate.');
@@ -130,6 +147,11 @@ export default function AdminSettings() {
           <Field label="Consegna gratis sopra (€)" value={freeOver} onChangeText={setFreeOver} keyboardType="decimal-pad" placeholder="Mai" />
           <Field label="Raggio massimo di consegna (km)" value={maxKm} onChangeText={setMaxKm} keyboardType="decimal-pad" placeholder="Nessun limite" />
           <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Distanza in linea d&apos;aria dall&apos;indirizzo del negozio. Il cliente non la vede: se è troppo lontano, l&apos;ordine viene bloccato all&apos;invio con un messaggio. Se l&apos;indirizzo non si trova sulla mappa l&apos;ordine passa e nell&apos;email vedi &quot;distanza non verificata&quot;.</Muted>
+          <Subtitle>🔒 Zona estesa (riservata)</Subtitle>
+          <Field label="Raggio esteso (km)" value={extKm} onChangeText={setExtKm} keyboardType="decimal-pad" placeholder="Nessuna zona estesa" />
+          <Field label="Ordine minimo nella zona estesa (€)" value={extMin} onChangeText={setExtMin} keyboardType="decimal-pad" />
+          <Field label="Paesi con lo stesso minimo (separati da virgola)" value={extPlaces} onChangeText={setExtPlaces} placeholder="Es. Borghetto Lodigiano" />
+          <Muted style={{ marginTop: -Spacing.sm, marginBottom: Spacing.md }}>Non compare da nessuna parte nell&apos;app. Oltre il raggio normale, fino al raggio esteso (e sempre nei paesi elencati), l&apos;ordine passa solo se raggiunge il minimo: altrimenti al cliente diciamo solo quanto deve aggiungere.</Muted>
         </>
       ) : null}
 
