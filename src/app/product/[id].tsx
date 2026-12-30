@@ -169,7 +169,7 @@ export default function ProductScreen() {
             </>
           ) : (
             <>
-              <Text style={{ color: '#F5D27A', fontWeight: '900', fontSize: 16 }}>🆕 {halfPromo.title}</Text>
+              <Text style={{ color: '#F5D27A', fontWeight: '900', fontSize: 16 }}>🎉 {halfPromo.title}</Text>
               {halfPromo.description ? <Text style={{ color: '#fff', marginTop: 4 }}>{halfPromo.description}</Text> : null}
             </>
           )}
