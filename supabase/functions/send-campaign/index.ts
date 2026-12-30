@@ -278,7 +278,7 @@ async function renderNovita(campaign: string, first: string, email: string, stas
     </td>`;
   }).join('');
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only"><title>${ultima ? 'Ultima sera del 2026' : stasera ? 'Stasera consegna gratis' : 'Due cornetti nuovi'}</title>
+<meta name="color-scheme" content="light only"><title>${ultima ? 'Ultima occasione di dolcezza del 2026' : stasera ? 'Stasera consegna gratis' : 'Due cornetti nuovi'}</title>
 <style>@media (max-width:520px){ .col{padding:4px!important} .hero h1{font-size:28px!important} .pimg{height:130px!important} }</style></head>
 <body style="margin:0;padding:0;background:#FBF8F2">
 <div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">${ultima ? 'Stasera aperti fino a mezzanotte: su tutti i cornetti il secondo lo paghi la metà, e ora puoi pagare in contanti.' : stasera ? 'Solo stasera consegna gratis per tutti, e il secondo cornetto lo paghi la metà.' : 'Cornetto Raffaello e Caramella Mou senza lattosio: prendine uno e il secondo lo paghi la metà.'}</div>
@@ -289,9 +289,9 @@ async function renderNovita(campaign: string, first: string, email: string, stas
     <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
   </td></tr>
   <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:28px 22px;text-align:center;color:#fff">
-    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">${ultima ? '🥂 ULTIMA SERA DEL 2026' : stasera ? '⭐ SOLO STASERA' : '🆕 DUE NOVITÀ'}</div>
+    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">${ultima ? '🥂 SOLO STASERA FINO A MEZZANOTTE' : stasera ? '⭐ SOLO STASERA' : '🆕 DUE NOVITÀ'}</div>
     <div style="font-size:14px;opacity:.9;margin-top:14px">${hello}</div>
-    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">${ultima ? 'Chiudiamo l&#39;anno<br>in dolcezza 🥐' : stasera ? 'Consegna gratis 🛵<br>per tutti, senza codice' : 'Prova i nuovi cornetti 🥐'}</h1>
+    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">${ultima ? 'Ultima occasione<br>di dolcezza del 2026 🥐' : stasera ? 'Consegna gratis 🛵<br>per tutti, senza codice' : 'Prova i nuovi cornetti 🥐'}</h1>
     <p style="margin:0;font-size:17px;line-height:1.45">${ultima ? 'Stasera siamo aperti fino a mezzanotte. Prendi un cornetto, <b>di qualsiasi gusto</b>, e ' : stasera ? 'E in più: prendi un cornetto Raffaello o Caramella Mou senza lattosio e ' : 'Prendine almeno uno e '}<b style="display:inline-block;background:#fff;color:#A9458F;padding:2px 8px;border-radius:8px;margin-top:4px">il secondo lo paghi la metà!</b><br><span style="font-size:14px;opacity:.9">Il secondo lo scegli tu, da tutto il menu.</span></p>
     ${ultima ? `<div style="margin-top:14px;font-size:16px">2 cornetti: <s style="opacity:.75">${eur(d.price * 2)}</s> <b style="font-size:22px;color:#F5D27A">${eur(Math.round(d.price * 1.5))}</b></div>
     <a href="${esc(`${SITE}/product/${CORNETTO}?${utm(campaign, 'hero')}`)}" style="display:inline-block;margin-top:14px;background:#fff;color:#A9458F;font-weight:900;font-size:18px;padding:14px 34px;border-radius:999px;text-decoration:none">Ordina ora →</a>
@@ -475,7 +475,7 @@ Deno.serve(handler(async (req) => {
       return {
         from: FROM, to: [r.email],
         subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'ultima'
-          ? `${first ? `${first}, s` : 'S'}olo fino a mezzanotte: il 2° cornetto a metà 🥐`
+          ? `${first ? `${first}, u` : 'U'}ltima occasione di dolcezza del 2026: il 2° cornetto a metà 🥐`
           : cfg.kind === 'stasera'
           ? `${first ? `${first}, s` : 'S'}olo stasera consegna gratis 🛵 + il secondo cornetto a metà`
           : cfg.kind === 'regalo'
