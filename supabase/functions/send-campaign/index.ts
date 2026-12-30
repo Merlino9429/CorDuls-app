@@ -289,7 +289,7 @@ async function renderNovita(campaign: string, first: string, email: string, stas
     <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
   </td></tr>
   <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:28px 22px;text-align:center;color:#fff">
-    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">${ultima ? '🥂 SOLO STASERA FINO A MEZZANOTTE' : stasera ? '⭐ SOLO STASERA' : '🆕 DUE NOVITÀ'}</div>
+    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">${ultima ? '🥂 SOLO STASERA' : stasera ? '⭐ SOLO STASERA' : '🆕 DUE NOVITÀ'}</div>
     <div style="font-size:14px;opacity:.9;margin-top:14px">${hello}</div>
     <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">${ultima ? 'Ultima occasione<br>di dolcezza del 2026 🥐' : stasera ? 'Consegna gratis 🛵<br>per tutti, senza codice' : 'Prova i nuovi cornetti 🥐'}</h1>
     <p style="margin:0;font-size:17px;line-height:1.45">${ultima ? 'Stasera siamo aperti fino a mezzanotte. Prendi un cornetto, <b>di qualsiasi gusto</b>, e ' : stasera ? 'E in più: prendi un cornetto Raffaello o Caramella Mou senza lattosio e ' : 'Prendine almeno uno e '}<b style="display:inline-block;background:#fff;color:#A9458F;padding:2px 8px;border-radius:8px;margin-top:4px">il secondo lo paghi la metà!</b><br><span style="font-size:14px;opacity:.9">Il secondo lo scegli tu, da tutto il menu.</span></p>
