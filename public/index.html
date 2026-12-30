@@ -34,15 +34,27 @@
           } catch (e) {}
         }
         window.__reportError = report;
-        window.addEventListener('error', function (e) { report(e.message || 'error', (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || '')); });
+        // dopo un aggiornamento il browser può avere la pagina vecchia in cache: i file dell'app non esistono più
+        // e arriva HTML al posto del JavaScript. Ricarichiamo una volta saltando la cache.
+        function freshReload() {
+          try { if (sessionStorage.getItem('cd_reload')) return false; sessionStorage.setItem('cd_reload', '1'); } catch (e) {}
+          var u = location.pathname + (location.search ? location.search + '&' : '?') + '_r=' + Date.now() + location.hash;
+          location.replace(u); return true;
+        }
+        window.__freshReload = freshReload;
+        window.addEventListener('error', function (e) {
+          report(e.message || 'error', (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || ''));
+          if (String(e.filename || '').indexOf('/_expo/') >= 0 && /Unexpected token|Unexpected '<'|expected expression/i.test(String(e.message))) freshReload();
+        }, true);
         window.addEventListener('unhandledrejection', function (e) { var r = e.reason; report('promise: ' + (r && r.message ? r.message : r), r && r.stack ? r.stack.slice(0, 200) : ''); });
         setTimeout(function () {
           var root = document.getElementById('root');
+          if (root && root.innerText.trim().length >= 2) { try { sessionStorage.removeItem('cd_reload'); } catch (e) {} }
           if (root && root.innerText.trim().length < 2) {
             report('pagina bianca dopo 12s', '');
             root.innerHTML = '<div style="margin:auto;text-align:center;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#2B1611;padding:24px">'
               + '<div style="font-size:42px">🧇</div><div style="font-size:18px;font-weight:700;margin:8px 0">L\'app non si è caricata</div>'
-              + '<button onclick="location.reload()" style="background:#A9458F;color:#fff;border:0;border-radius:999px;padding:14px 28px;font-size:16px;font-weight:700">Ricarica</button></div>';
+              + '<button onclick="try{sessionStorage.removeItem(\'cd_reload\')}catch(e){};window.__freshReload()" style="background:#A9458F;color:#fff;border:0;border-radius:999px;padding:14px 28px;font-size:16px;font-weight:700">Ricarica</button></div>';
           }
         }, 12000);
       })();
