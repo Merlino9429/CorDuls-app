@@ -293,6 +293,9 @@ async function renderNovita(campaign: string, first: string, email: string, stas
     <div style="font-size:14px;opacity:.9;margin-top:14px">${hello}</div>
     <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">${ultima ? 'Chiudiamo l&#39;anno<br>in dolcezza 🥐' : stasera ? 'Consegna gratis 🛵<br>per tutti, senza codice' : 'Prova i nuovi cornetti 🥐'}</h1>
     <p style="margin:0;font-size:17px;line-height:1.45">${ultima ? 'Stasera siamo aperti fino a mezzanotte. Prendi un cornetto Raffaello o Caramella Mou senza lattosio e ' : stasera ? 'E in più: prendi un cornetto Raffaello o Caramella Mou senza lattosio e ' : 'Prendine almeno uno e '}<b style="display:inline-block;background:#fff;color:#A9458F;padding:2px 8px;border-radius:8px;margin-top:4px">il secondo lo paghi la metà!</b><br><span style="font-size:14px;opacity:.9">Il secondo lo scegli tu, da tutto il menu.</span></p>
+    ${ultima ? `<div style="margin-top:14px;font-size:16px">2 cornetti: <s style="opacity:.75">${eur(d.price * 2)}</s> <b style="font-size:22px;color:#F5D27A">${eur(Math.round(d.price * 1.5))}</b></div>
+    <a href="${esc(`${SITE}/product/${CORNETTO}?${utm(campaign, 'hero')}`)}" style="display:inline-block;margin-top:14px;background:#fff;color:#A9458F;font-weight:900;font-size:18px;padding:14px 34px;border-radius:999px;text-decoration:none">Ordina ora →</a>
+    <div style="margin-top:10px;font-size:13px;opacity:.9">Senza registrazione · paghi anche in contanti alla consegna</div>` : ''}
   </td></tr>
   <tr><td style="padding:16px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cards}</tr></table></td></tr>
   <tr><td style="padding:12px 0 0">
@@ -471,7 +474,7 @@ Deno.serve(handler(async (req) => {
       return {
         from: FROM, to: [r.email],
         subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'ultima'
-          ? `${first ? `${first}, u` : 'U'}ltima sera del 2026 🥂 il secondo cornetto a metà`
+          ? `${first ? `${first}, s` : 'S'}olo fino a mezzanotte: il 2° cornetto a metà 🥐`
           : cfg.kind === 'stasera'
           ? `${first ? `${first}, s` : 'S'}olo stasera consegna gratis 🛵 + il secondo cornetto a metà`
           : cfg.kind === 'regalo'
