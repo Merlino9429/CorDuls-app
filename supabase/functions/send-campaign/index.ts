@@ -7,7 +7,7 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
 import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
 
-type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' | 'novita' | 'regalo' | 'stasera' };
+type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' | 'novita' | 'regalo' | 'stasera' | 'ultima' };
 const CAMPAIGNS: Record<string, Cfg> = {
   'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
   'panettoncini-22-12': { code: '', percent: 0, kind: 'panettoncini' },
@@ -15,6 +15,7 @@ const CAMPAIGNS: Record<string, Cfg> = {
   'grazie-26-12': { code: '', percent: 0, kind: 'grazie' },
   'cornetti-novita-27-12': { code: '', percent: 0, kind: 'novita' },
   'consegna-gratis-29-12': { code: '', percent: 0, kind: 'stasera' },
+  'ultima-sera-30-12': { code: '', percent: 0, kind: 'ultima' },
   // email personale (solo con user_id): consegna gratis a chi ha lasciato i cornetti nel carrello
   'regalo-consegna-28-12': { code: '', percent: 0, kind: 'regalo' },
 };
@@ -256,7 +257,7 @@ async function loadNovita() {
   return novitaData;
 }
 
-async function renderNovita(campaign: string, first: string, email: string, stasera = false) {
+async function renderNovita(campaign: string, first: string, email: string, stasera = false, ultima = false) {
   const d = await loadNovita();
   const unsub = await unsubscribeLink(email);
   const hello = first ? `Ciao ${esc(first)},` : 'Ciao,';
@@ -277,10 +278,10 @@ async function renderNovita(campaign: string, first: string, email: string, stas
     </td>`;
   }).join('');
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="light only"><title>${stasera ? 'Stasera consegna gratis' : 'Due cornetti nuovi'}</title>
+<meta name="color-scheme" content="light only"><title>${ultima ? 'Ultima sera del 2026' : stasera ? 'Stasera consegna gratis' : 'Due cornetti nuovi'}</title>
 <style>@media (max-width:520px){ .col{padding:4px!important} .hero h1{font-size:28px!important} .pimg{height:130px!important} }</style></head>
 <body style="margin:0;padding:0;background:#FBF8F2">
-<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">${stasera ? 'Solo stasera consegna gratis per tutti, e il secondo cornetto lo paghi la metà.' : 'Cornetto Raffaello e Caramella Mou senza lattosio: prendine uno e il secondo lo paghi la metà.'}</div>
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">${ultima ? 'Stasera aperti fino a mezzanotte: il secondo cornetto lo paghi la metà, e ora puoi pagare in contanti.' : stasera ? 'Solo stasera consegna gratis per tutti, e il secondo cornetto lo paghi la metà.' : 'Cornetto Raffaello e Caramella Mou senza lattosio: prendine uno e il secondo lo paghi la metà.'}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
   <tr><td align="center" style="padding:4px 0 14px">
@@ -288,10 +289,10 @@ async function renderNovita(campaign: string, first: string, email: string, stas
     <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
   </td></tr>
   <tr><td class="hero" style="background:#A9458F;border-radius:22px;padding:28px 22px;text-align:center;color:#fff">
-    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">${stasera ? '⭐ SOLO STASERA' : '🆕 DUE NOVITÀ'}</div>
+    <div style="display:inline-block;background:#fff;color:#A9458F;font-weight:900;font-size:12px;letter-spacing:2px;padding:6px 14px;border-radius:999px">${ultima ? '🥂 ULTIMA SERA DEL 2026' : stasera ? '⭐ SOLO STASERA' : '🆕 DUE NOVITÀ'}</div>
     <div style="font-size:14px;opacity:.9;margin-top:14px">${hello}</div>
-    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">${stasera ? 'Consegna gratis 🛵<br>per tutti, senza codice' : 'Prova i nuovi cornetti 🥐'}</h1>
-    <p style="margin:0;font-size:17px;line-height:1.45">${stasera ? 'E in più: prendi un cornetto Raffaello o Caramella Mou senza lattosio e ' : 'Prendine almeno uno e '}<b style="display:inline-block;background:#fff;color:#A9458F;padding:2px 8px;border-radius:8px;margin-top:4px">il secondo lo paghi la metà!</b><br><span style="font-size:14px;opacity:.9">Il secondo lo scegli tu, da tutto il menu.</span></p>
+    <h1 style="margin:8px 0 10px;font-size:32px;line-height:1.15;color:#fff">${ultima ? 'Chiudiamo l&#39;anno<br>in dolcezza 🥐' : stasera ? 'Consegna gratis 🛵<br>per tutti, senza codice' : 'Prova i nuovi cornetti 🥐'}</h1>
+    <p style="margin:0;font-size:17px;line-height:1.45">${ultima ? 'Stasera siamo aperti fino a mezzanotte. Prendi un cornetto Raffaello o Caramella Mou senza lattosio e ' : stasera ? 'E in più: prendi un cornetto Raffaello o Caramella Mou senza lattosio e ' : 'Prendine almeno uno e '}<b style="display:inline-block;background:#fff;color:#A9458F;padding:2px 8px;border-radius:8px;margin-top:4px">il secondo lo paghi la metà!</b><br><span style="font-size:14px;opacity:.9">Il secondo lo scegli tu, da tutto il menu.</span></p>
   </td></tr>
   <tr><td style="padding:16px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${cards}</tr></table></td></tr>
   <tr><td style="padding:12px 0 0">
@@ -302,9 +303,16 @@ async function renderNovita(campaign: string, first: string, email: string, stas
       3️⃣ Scegli il secondo gusto: <b>lo paghi la metà</b>
     </td></tr></table>
   </td></tr>
+  ${ultima ? `<tr><td style="padding:12px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#2B1611;border-radius:18px"><tr><td style="padding:16px 18px;font-size:15px;line-height:1.6;color:#fff">
+      <b style="color:#F5D27A">🆕 Novità nell'app</b><br>
+      💶 Ora puoi <b>pagare in contanti alla consegna</b>, anche senza account<br>
+      📍 Quando l'ordine parte, <b>vedi sulla mappa dove si trova</b> il fattorino
+    </td></tr></table>
+  </td></tr>` : ''}
   <tr><td align="center" style="padding:16px 10px 0;font-size:14px;color:#76605A;line-height:1.6">
-    🕒 Stasera siamo aperti <b style="color:#2B1611">${stasera ? 'dalle 19:00 alle 23:30' : 'dalle 19:00 alle 23:00'}</b><br>
-    🛵 ${stasera ? 'Consegna a Lodi e dintorni: <b style="color:#2B1611">gratis solo stasera</b>' : 'Consegna a Lodi e dintorni: 1 €, gratis sopra 30 €'}
+    🕒 Stasera siamo aperti <b style="color:#2B1611">${ultima ? 'dalle 19:00 a mezzanotte' : stasera ? 'dalle 19:00 alle 23:30' : 'dalle 19:00 alle 23:00'}</b><br>
+    🛵 ${stasera ? 'Consegna a Lodi e dintorni: <b style="color:#2B1611">gratis solo stasera</b>' : 'Consegna a Lodi e dintorni: 1 €, gratis sopra 30 €'}${ultima ? '<br>🎆 Domani, 31 dicembre, siamo chiusi: ci vediamo nel 2027!' : ''}
   </td></tr>
   <tr><td align="center" style="padding:14px 0 0;font-size:14px">
     <a href="https://www.instagram.com/cor.duls" style="color:#A9458F;font-weight:bold;text-decoration:none">📸 Seguici su Instagram @cor.duls</a>
@@ -462,7 +470,9 @@ Deno.serve(handler(async (req) => {
       const unsub = await unsubscribeLink(r.email);
       return {
         from: FROM, to: [r.email],
-        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'stasera'
+        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'ultima'
+          ? `${first ? `${first}, u` : 'U'}ltima sera del 2026 🥂 il secondo cornetto a metà`
+          : cfg.kind === 'stasera'
           ? `${first ? `${first}, s` : 'S'}olo stasera consegna gratis 🛵 + il secondo cornetto a metà`
           : cfg.kind === 'regalo'
           ? `${first ? `${first}, u` : 'U'}n regalo per te: consegna gratis 🛵`
@@ -475,7 +485,9 @@ Deno.serve(handler(async (req) => {
           : cfg.kind === 'panettoncini'
           ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
           : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
-        html: cfg.kind === 'stasera'
+        html: cfg.kind === 'ultima'
+          ? await renderNovita(campaign, first, r.email, false, true)
+          : cfg.kind === 'stasera'
           ? await renderNovita(campaign, first, r.email, true)
           : cfg.kind === 'regalo'
           ? await renderRegalo(campaign, first, r.email)
