@@ -7,7 +7,7 @@ import { handler, HttpError, json } from '../_shared/http.ts';
 import { normEmail, unsubscribeLink, validEmail } from '../_shared/marketing.ts';
 import { esc, eur, FROM, SITE } from '../_shared/orderEmail.ts';
 
-type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' | 'novita' | 'regalo' | 'stasera' | 'ultima' };
+type Cfg = { code: string; percent: number; kind?: 'sconto' | 'panettoncini' | 'apertura' | 'grazie' | 'novita' | 'regalo' | 'stasera' | 'ultima' | 'buonanno' };
 const CAMPAIGNS: Record<string, Cfg> = {
   'riapertura-21-12': { code: 'VOGLIADIDOLCE10', percent: 10 },
   'panettoncini-22-12': { code: '', percent: 0, kind: 'panettoncini' },
@@ -16,6 +16,7 @@ const CAMPAIGNS: Record<string, Cfg> = {
   'cornetti-novita-27-12': { code: '', percent: 0, kind: 'novita' },
   'consegna-gratis-29-12': { code: '', percent: 0, kind: 'stasera' },
   'ultima-sera-30-12': { code: '', percent: 0, kind: 'ultima' },
+  'buon-anno-2027': { code: '', percent: 0, kind: 'buonanno' },
   // email personale (solo con user_id): consegna gratis a chi ha lasciato i cornetti nel carrello
   'regalo-consegna-28-12': { code: '', percent: 0, kind: 'regalo' },
 };
@@ -229,6 +230,52 @@ async function renderGrazie(campaign: string, first: string, email: string) {
     <a href="${esc(insta)}" style="color:#A9458F;font-weight:bold;text-decoration:none">📸 @cor.duls</a>
   </td></tr>
   <tr><td align="center" style="padding:24px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
+    Ricevi questa email perché hai acconsentito a ricevere offerte da Cor Duls.<br>
+    <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
+  </td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+// ---- DEM di buon anno (parte a mezzanotte del 1° gennaio) ----
+async function renderBuonanno(campaign: string, first: string, email: string) {
+  const d = await loadNovita();
+  const main = `${SITE}/product/${CORNETTO}?${utm(campaign, 'bottone')}`;
+  const unsub = await unsubscribeLink(email);
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>Buon 2027 da Cor Duls</title>
+<style>@media (max-width:520px){ .y{font-size:64px!important} }</style></head>
+<body style="margin:0;padding:0;background:#FBF8F2">
+<div style="display:none;max-height:0;overflow:hidden;color:#FBF8F2">Grazie per aver addolcito il 2026 con noi. Ci vediamo stasera dalle 19:00, e il secondo cornetto lo paghi ancora la metà.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#FBF8F2"><tr><td align="center" style="padding:20px 10px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;font-family:Helvetica,Arial,sans-serif;color:#2B1611">
+  <tr><td align="center" style="padding:4px 0 14px">
+    <img src="${SITE}/icons/icon-192.png" width="64" height="64" alt="Cor Duls" style="display:block;border-radius:16px;border:0">
+    <div style="font-size:12px;letter-spacing:2px;color:#A9458F;font-weight:bold;margin-top:8px">COR DULS · LODI</div>
+  </td></tr>
+  <tr><td style="background:#12061A;background-image:radial-gradient(ellipse at 50% 40%,#5B1E52 0%,#2A0E2B 55%,#12061A 100%);border-radius:22px;padding:30px 22px;text-align:center;color:#fff">
+    <div style="font-size:34px;line-height:1;letter-spacing:6px">🎆 🥂 🎇</div>
+    <div style="margin-top:14px;font-size:16px;opacity:.9">${first ? `${esc(first)}, è` : 'È'} mezzanotte:</div>
+    <div style="font-size:30px;font-weight:900;margin-top:6px">Buon anno!</div>
+    <div class="y" style="font-size:84px;font-weight:900;line-height:1;margin-top:6px;color:#F5D27A;letter-spacing:-2px">2027</div>
+    <p style="margin:16px 0 0;font-size:16px;line-height:1.5;opacity:.95">Grazie per aver reso dolce il nostro 2026: ogni ordine, ogni messaggio e ogni sorriso ci hanno fatto sentire a casa. Che il nuovo anno sia pieno di dolcezza, per voi e per chi amate ❤️</p>
+  </td></tr>
+  <tr><td style="padding:16px 0 0">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff;border:2px dashed #A9458F;border-radius:18px"><tr><td align="center" style="padding:18px 16px">
+      <div style="font-size:12px;letter-spacing:2px;color:#76605A;font-weight:bold">CI VEDIAMO STASERA, 1° GENNAIO</div>
+      <div style="font-size:38px;font-weight:900;color:#A9458F;line-height:1.1;margin:6px 0">dalle 19:00 🥐</div>
+      <div style="font-size:15px;color:#2B1611;line-height:1.5">Il primo dolce del 2027 te lo portiamo a casa: <b>il secondo cornetto lo paghi la metà</b>.<br><span style="color:#76605A;font-size:14px">2 cornetti: <s>${eur(d.price * 2)}</s> <b style="color:#A9458F">${eur(Math.round(d.price * 1.5))}</b> · qualsiasi gusto</span></div>
+    </td></tr></table>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 0 6px">
+    <a href="${esc(main)}" style="background:#A9458F;color:#fff;text-decoration:none;font-weight:bold;font-size:18px;padding:16px 40px;border-radius:999px;display:inline-block">Prenota per stasera →</a>
+    <div style="margin-top:10px;font-size:13px;color:#76605A">Puoi ordinare già adesso: te lo portiamo all'orario che scegli</div>
+  </td></tr>
+  <tr><td align="center" style="padding:14px 0 0;font-size:14px">
+    <a href="https://www.instagram.com/cor.duls" style="color:#A9458F;font-weight:bold;text-decoration:none">📸 Seguici su Instagram @cor.duls</a>
+  </td></tr>
+  <tr><td align="center" style="padding:22px 10px 6px;font-size:12px;color:#76605A;line-height:1.5">
+    Lo sconto sul secondo si applica da solo al checkout, una volta per ordine, sul meno caro degli altri articoli. Non si somma ad altri codici sconto.<br><br>
     Cor Duls di Vitale Raffelina e C. S.n.c. · Via Volturno 31, 26900 Lodi · P.IVA 14985920967<br>
     Ricevi questa email perché hai acconsentito a ricevere offerte da Cor Duls.<br>
     <a href="${esc(unsub)}" style="color:#76605A">Non voglio più ricevere queste email</a>
@@ -474,7 +521,9 @@ Deno.serve(handler(async (req) => {
       const unsub = await unsubscribeLink(r.email);
       return {
         from: FROM, to: [r.email],
-        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'ultima'
+        subject: `${testTo ? '[PROVA] ' : ''}` + (cfg.kind === 'buonanno'
+          ? `${first ? `Buon 2027, ${first}!` : 'Buon 2027!'} 🎆 Grazie per un anno dolcissimo`
+          : cfg.kind === 'ultima'
           ? `${first ? `${first}, u` : 'U'}ltima occasione di dolcezza del 2026: il 2° cornetto a metà 🥐`
           : cfg.kind === 'stasera'
           ? `${first ? `${first}, s` : 'S'}olo stasera consegna gratis 🛵 + il secondo cornetto a metà`
@@ -489,7 +538,9 @@ Deno.serve(handler(async (req) => {
           : cfg.kind === 'panettoncini'
           ? `${first ? `${first}, s` : 'S'}ono arrivati i Panettoncini 🎄 ogni 5 uno è in regalo`
           : `${first ? `${first}, s` : 'S'}tasera alle 19:00 si riapre: -${cfg.percent}% per te 🧇`),
-        html: cfg.kind === 'ultima'
+        html: cfg.kind === 'buonanno'
+          ? await renderBuonanno(campaign, first, r.email)
+          : cfg.kind === 'ultima'
           ? await renderNovita(campaign, first, r.email, false, true)
           : cfg.kind === 'stasera'
           ? await renderNovita(campaign, first, r.email, true)
