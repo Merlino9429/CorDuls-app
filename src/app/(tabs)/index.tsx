@@ -8,6 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { useGuestBar } from '@/lib/guestBar';
 import { DeliveryInfo } from '@/components/DeliveryInfo';
 import { BestSellers } from '@/components/BestSellers';
+import { SpecialRequestForm } from '@/components/SpecialRequestForm';
 import { savePromoCode } from '@/lib/promoLink';
 import { track } from '@/lib/track';
 import { storeStatus, nextOpenText } from '@/lib/storeStatus';
@@ -53,6 +54,7 @@ export default function MenuScreen() {
   useFocusEffect(useCallback(() => { track('menu_view', undefined, true); }, []));
 
   const entries = useMemo<Entry[]>(() => {
+    if (selected === 'special') return [];
     if (selected === 'combo') return combos.map((item) => ({ kind: 'combo', item }));
     const list = selected === 'all' ? products : products.filter((p) => p.category_id === selected);
     const base: Entry[] = list.map((item) => ({ kind: 'product', item }));
@@ -65,6 +67,7 @@ export default function MenuScreen() {
     { id: 'all', name: 'Tutto' },
     ...(combos.length ? [{ id: 'combo', name: '⭐ Combo' }] : []),
     ...categories.map((c) => ({ id: c.id, name: c.name })),
+    { id: 'special', name: '✨ Ordini speciali' },
   ];
 
   return (
@@ -139,14 +142,14 @@ export default function MenuScreen() {
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: Spacing.sm, marginBottom: Spacing.lg }}>
             {chips.map((c) => (
-              <Pressable key={c.id} onPress={() => setSelected(c.id)} style={[s.chip, selected === c.id && s.chipActive]}>
+              <Pressable key={c.id} onPress={() => { setSelected(c.id); if (c.id === 'special') track('special_view'); }} style={[s.chip, selected === c.id && s.chipActive]}>
                 <Text style={[s.chipText, selected === c.id && { color: '#fff' }]}>{c.name}</Text>
               </Pressable>
             ))}
           </ScrollView>
         </View>
       }
-      ListEmptyComponent={<Empty text="Il menu è in arrivo!" />}
+      ListEmptyComponent={selected === 'special' ? <SpecialRequestForm /> : <Empty text="Il menu è in arrivo!" />}
       renderItem={({ item: e }) => (
         <Card onPress={() => router.push(e.kind === 'product' ? `/product/${e.item.id}` : `/combo/${e.item.id}`)}>
           <View style={{ flexDirection: 'row', gap: Spacing.md }}>

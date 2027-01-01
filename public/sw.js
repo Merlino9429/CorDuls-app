@@ -20,6 +20,7 @@ function targetUrl(data) {
   if (data && data.chatId) return '/admin/chat/' + data.chatId;
   if (data && data.type === 'loyalty') return '/tessera';
   if (data && data.type === 'broadcast') return '/promo';
+  if (data && typeof data.url === 'string' && data.url.charAt(0) === '/' && data.url.charAt(1) !== '/') return data.url;
   return '/';
 }
 

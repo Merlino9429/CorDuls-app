@@ -6,7 +6,7 @@ import { supabase } from './supabase';
 export type TrackEvent =
   | 'menu_view' | 'product_view' | 'add_to_cart' | 'cart_view' | 'checkout_view'
   | 'checkout_error' | 'order_submit' | 'order_created' | 'order_failed' | 'login_prompt'
-  | 'chat_auto_open' | 'chat_open' | 'chat_send';
+  | 'chat_auto_open' | 'chat_open' | 'chat_send' | 'special_view' | 'special_request';
 
 let sessionId = '';
 export function visitId() {

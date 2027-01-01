@@ -20,6 +20,7 @@ export default function AdminLayout() {
       }}>
       <Stack.Screen name="orders" options={{ title: 'Ordini' }} />
       <Stack.Screen name="chats" options={{ title: 'Chat clienti' }} />
+      <Stack.Screen name="requests" options={{ title: 'Ordini speciali' }} />
       <Stack.Screen name="chat/[id]" options={{ title: 'Chat' }} />
       <Stack.Screen name="products" options={{ title: 'Prodotti' }} />
       <Stack.Screen name="product/[id]" options={{ title: 'Prodotto' }} />
